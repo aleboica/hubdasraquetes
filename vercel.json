@@ -1,5 +1,11 @@
 {
+  "crons": [
+    {
+      "path": "/api/sync-torneios",
+      "schedule": "0 9 * * *"
+    }
+  ],
   "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }
