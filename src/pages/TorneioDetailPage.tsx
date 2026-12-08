@@ -353,25 +353,30 @@ export default function TorneioDetailPage() {
             <div className="sticky top-22 rounded-3xl border border-white/12 bg-[#18181B] p-6 space-y-4">
               <div>
                 <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#71717A]">
-                  Inscrição oficial via {torneio.plataforma_origem}
+                  Página oficial via {torneio.plataforma_origem}
                 </p>
                 <p className="mt-1 text-base font-bold text-[#F8F7F4]">
-                  {torneio.valor_inscricao || 'Confira valores no site oficial'}
+                  {torneio.valor_inscricao || 'Confira valores e regulamento oficial'}
                 </p>
               </div>
 
               <div className="space-y-2.5">
                 {safeInscricaoUrl ? (
-                  <a
-                    href={safeInscricaoUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => void handleInscricao()}
-                    className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#A3E635] px-4 text-sm font-bold text-[#0A0A0A] transition-colors hover:bg-[#84CC16]"
-                  >
-                    Inscrever-se via {torneio.plataforma_origem}
-                    <ExternalLink className="h-4 w-4" />
-                  </a>
+                  <>
+                    <a
+                      href={safeInscricaoUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => void handleInscricao()}
+                      className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#A3E635] px-4 text-sm font-bold text-[#0A0A0A] transition-colors hover:bg-[#84CC16]"
+                    >
+                      Página oficial do torneio
+                      <ExternalLink className="h-4 w-4" />
+                    </a>
+                    <p className="text-center text-[11px] leading-relaxed text-[#71717A]">
+                      Abre a página pública da etapa em {torneio.plataforma_origem} sem exigir login para consulta.
+                    </p>
+                  </>
                 ) : (
                   <Button className="h-12 w-full" disabled>
                     Link indisponível
@@ -469,7 +474,7 @@ export default function TorneioDetailPage() {
               onClick={() => void handleInscricao()}
               className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#A3E635] px-3 text-xs font-bold text-[#0A0A0A]"
             >
-              Inscrever-se
+              Página oficial
               <ExternalLink className="h-4 w-4" />
             </a>
           )}

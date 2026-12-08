@@ -100,10 +100,63 @@ export async function coletarTorneiosTorneioJa(): Promise<{
       }
     }
 
+    // 2. Complementa com a Agenda oficial (Save The Date / 2027) em /agenda_torneios
+    let extraAgenda = 0;
+    try {
+      const resAgenda = await fetch('https://torneioja.com.br/agenda_torneios', {
+        headers: { 'User-Agent': USER_AGENT, Accept: 'text/html' },
+        signal: controller.signal,
+      });
+      if (resAgenda.ok) {
+        const htmlAgenda = await resAgenda.text();
+        const evRegex =
+          /\{title:\s*'([^']+)',\s*start:\s*'(\d{4}-\d{2}-\d{2})[^']*',\s*end:\s*'(\d{4}-\d{2}-\d{2})[^']*',\s*url:\s*'(https:\/\/torneioja\.com\.br\/torneio\/(\d+))'/gi;
+        let evMatch: RegExpExecArray | null;
+        while ((evMatch = evRegex.exec(htmlAgenda)) !== null) {
+          const titulo = stripHtml(evMatch[1]);
+          const dataInicio = evMatch[2];
+          const dataFim = evMatch[3] >= dataInicio ? evMatch[3] : dataInicio;
+          const link = evMatch[4];
+          const id = evMatch[5];
+
+          if (!titulo || titulo.replace(/[.-\s]/g, '').length < 3) continue;
+          if (dataFim < hoje) continue;
+
+          const key = gerarExternalKey('torneioja', id);
+          if (porChave.has(key)) continue;
+
+          const esporteDetectado = classificarEsporte(titulo) ?? 'Beach Tennis';
+          porChave.set(key, {
+            external_key: key,
+            titulo,
+            esporte: esporteDetectado,
+            data_inicio: dataInicio,
+            data_fim: dataFim,
+            prazo_inscricao: dataInicio,
+            cidade: 'Santa Catarina',
+            estado: 'SC',
+            local_nome: 'Agenda Oficial TorneioJá',
+            endereco: null,
+            categorias: ['Iniciante', 'D', 'C', 'B', 'A', 'Open'],
+            modalidades: ['Duplas Masculina', 'Duplas Feminina', 'Duplas Mista'],
+            plataforma_origem: 'Torneios Já',
+            link_inscricao: link,
+            valor_inscricao: null,
+            premiacao: 'Save The Date confirmado no TorneioJá',
+            descricao: `Etapa agendada oficialmente no calendário público do TorneioJá. Acesse a página oficial para conferir arena, categorias e abertura de inscrições.`,
+            imagem_url: null,
+          });
+          extraAgenda += 1;
+        }
+      }
+    } catch {
+      // Agenda complementar opcional; mantém resultados principais de /torneios
+    }
+
     const itens = Array.from(porChave.values());
     return {
       itens,
-      detalhes: `${blocos.length} cards públicos no TorneioJá analisados; ${itens.length} torneios futuros extraídos.`,
+      detalhes: `${blocos.length} cards públicos + ${extraAgenda} etapas futuras da agenda TorneioJá; ${itens.length} torneios futuros extraídos.`,
     };
   } catch (err) {
     return {

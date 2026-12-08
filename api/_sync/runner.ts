@@ -26,7 +26,7 @@ export async function executarSincronizacaoCompleta(): Promise<SyncRunReport> {
   const listaFontes: FonteColeta[] = [
     {
       nome: 'Tênis Integrado (CBT / Federações)',
-      executar: () => coletarTorneiosTenisIntegrado(6),
+      executar: () => coletarTorneiosTenisIntegrado(12),
     },
     {
       nome: 'TorneioJá (Beach Tennis / Raquetes)',
@@ -54,7 +54,7 @@ export async function executarSincronizacaoCompleta(): Promise<SyncRunReport> {
     },
     {
       nome: 'Sympla (público)',
-      executar: () => coletarTorneiosSympla(36),
+      executar: () => coletarTorneiosSympla(50),
     },
   ];
 

@@ -105,8 +105,10 @@ export async function coletarTorneiosRankingBt(): Promise<{
           }
         }
 
-        // Procura link direto de inscrição (ex.: letzplay.me)
-        const extMatch = html.match(/https?:\/\/(?:www\.)?(?:letzplay\.me|oticketplay\.com\.br|sympla\.com\.br)\/[^"'\s<>\\]+/i);
+        // Procura link direto para a página pública do torneio (nunca raiz/login)
+        const extMatch = html.match(
+          /https?:\/\/(?:www\.)?(?:letzplay\.me\/[a-z0-9_-]+\/tourneys\/\d+|oticketplay\.com\.br\/events\/[^"'\s<>\\]+|sympla\.com\.br\/evento\/[^"'\s<>\\]+)/i
+        );
         const linkInscricao = normalizarUrlSegura(extMatch ? extMatch[0] : url) ?? url;
         const plataforma = detectarPlataforma(linkInscricao);
 

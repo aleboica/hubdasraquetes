@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { neon } from '@/lib/neon';
 import { useToast } from '@/contexts/ToastContext';
-import { ESPORTE_ESTILOS, ESPORTES, type Esporte } from '@/lib/constants';
+import { ESPORTE_ESTILOS, ESPORTES, ESTADOS_BRASIL, type Esporte } from '@/lib/constants';
 import {
   buildWhatsAppShareUrl,
   formatDateRange,
@@ -47,6 +47,18 @@ import { Button } from '@/components/ui/button';
 import { cn, sanitizeExternalUrl } from '@/lib/utils';
 
 const CATEGORIAS_BUSCA = ['Iniciante', 'D', 'C', 'B', 'A', 'Open', 'Mista'];
+
+const NOME_ESTADO_POR_UF = new Map(
+  ESTADOS_BRASIL.map((e) => [e.uf.toUpperCase(), e.nome])
+);
+
+function normalizarBusca(texto: string): string {
+  return texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
 
 const WHATSAPP_RODAPE = `https://wa.me/5511930911488?text=${encodeURIComponent(
   'Olá! Vim pelo site do Hub das Raquetes e gostaria de falar sobre torneios ou divulgação de evento.'
@@ -159,18 +171,21 @@ export default function HomePage() {
   }, [torneios]);
 
   const torneiosFiltrados = useMemo(() => {
-    const termoOnde = ondeFiltro.trim().toLowerCase();
+    const termoOnde = normalizarBusca(ondeFiltro);
+    const termoNormalizado = termoOnde.replace(/\s*-\s*/g, ' ').replace(/\s+/g, ' ');
 
-    return torneios.filter((t) => {
+    const filtrados = torneios.filter((t) => {
       if (esporteFiltro !== 'Todos' && t.esporte !== esporteFiltro) return false;
       if (estadoFiltro && t.estado !== estadoFiltro) return false;
       if (plataformaFiltro && t.plataforma_origem !== plataformaFiltro) return false;
 
       if (termoOnde) {
-        const normalizado = termoOnde.replace(/\s*-\s*/g, ' ');
-        const haystack =
-          `${t.cidade} ${t.estado} ${t.cidade} - ${t.estado} ${t.local_nome} ${t.endereco || ''} ${t.titulo} ${t.plataforma_origem}`.toLowerCase();
-        if (!haystack.includes(termoOnde) && !haystack.includes(normalizado)) {
+        const nomeEstado = NOME_ESTADO_POR_UF.get(t.estado.toUpperCase()) ?? '';
+        const haystack = normalizarBusca(
+          `${t.cidade} ${t.estado} ${nomeEstado} ${t.cidade} - ${t.estado} ${nomeEstado} - ${t.estado} ${t.local_nome} ${t.endereco || ''} ${t.titulo} ${t.plataforma_origem}`
+        ).replace(/\s*-\s*/g, ' ');
+
+        if (!haystack.includes(termoOnde) && !haystack.includes(termoNormalizado)) {
           return false;
         }
       }
@@ -178,19 +193,29 @@ export default function HomePage() {
       if (!matchesPeriodo(t, periodoFiltro)) return false;
 
       if (categoriaFiltro) {
-        const alvo = categoriaFiltro.toLowerCase();
+        const alvo = normalizarBusca(categoriaFiltro);
         const bateCategoria = (t.categorias ?? []).some((c) => {
-          const low = c.toLowerCase();
+          const low = normalizarBusca(c);
           if (alvo.length === 1) return low === alvo;
           return low.includes(alvo);
         });
         const bateModalidade =
           alvo === 'mista' &&
-          (t.modalidades ?? []).some((m) => m.toLowerCase().includes('mista'));
+          (t.modalidades ?? []).some((m) => normalizarBusca(m).includes('mista'));
         if (!bateCategoria && !bateModalidade) return false;
       }
 
       return true;
+    });
+
+    if (!termoNormalizado) return filtrados;
+
+    // Prioriza resultados cuja cidade bate exatamente com o termo buscado (ex.: capital primeiro, depois demais cidades do estado)
+    return [...filtrados].sort((a, b) => {
+      const aCidade = normalizarBusca(`${a.cidade} ${a.estado}`).includes(termoNormalizado) ? 0 : 1;
+      const bCidade = normalizarBusca(`${b.cidade} ${b.estado}`).includes(termoNormalizado) ? 0 : 1;
+      if (aCidade !== bCidade) return aCidade - bCidade;
+      return a.data_inicio.localeCompare(b.data_inicio);
     });
   }, [
     torneios,
@@ -954,7 +979,7 @@ export default function HomePage() {
                   onClick={() => void trackInscricaoClick(torneioAtivo.id)}
                   className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#A3E635] px-5 text-sm font-bold text-[#0A0A0A] transition-colors hover:bg-[#84CC16]"
                 >
-                  Inscrever-se via {torneioAtivo.plataforma_origem}
+                  Página oficial ({torneioAtivo.plataforma_origem})
                   <ExternalLink className="h-4 w-4" />
                 </a>
               )}

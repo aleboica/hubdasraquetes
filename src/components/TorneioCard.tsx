@@ -1,6 +1,7 @@
 import type { MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  ArrowRight,
   ExternalLink,
   Eye,
   MapPin,
@@ -195,13 +196,17 @@ export function TorneioCard({
               {torneio.plataforma_origem}
             </strong>
           </span>
-          {!previewMode && (
-            <Link
-              to={`/torneio/${torneio.id}`}
-              className="shrink-0 font-semibold text-[#F8F7F4] transition-colors hover:text-[#A3E635]"
+          {!previewMode && safeInscricaoUrl && (
+            <a
+              href={safeInscricaoUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => void trackInscricaoClick(torneio.id)}
+              className="inline-flex shrink-0 items-center gap-1 font-medium text-[#A1A1AA] transition-colors hover:text-[#A3E635]"
             >
-              Detalhes →
-            </Link>
+              Site oficial
+              <ExternalLink className="h-3 w-3" />
+            </a>
           )}
         </div>
 
@@ -219,23 +224,19 @@ export function TorneioCard({
             <span className="truncate">Chamar Dupla</span>
           </a>
 
-          {safeInscricaoUrl ? (
-            <a
-              href={safeInscricaoUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => {
-                if (!previewMode) void trackInscricaoClick(torneio.id);
-              }}
+          {previewMode ? (
+            <span className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#A3E635] px-2.5 text-xs font-bold text-[#0A0A0A]">
+              <span className="truncate">Ver informações</span>
+              <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+            </span>
+          ) : (
+            <Link
+              to={`/torneio/${torneio.id}`}
               className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#A3E635] px-2.5 text-xs font-bold text-[#0A0A0A] transition-colors hover:bg-[#84CC16]"
             >
-              <span className="truncate">Inscrever-se</span>
-              <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-            </a>
-          ) : (
-            <span className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-white/10 px-2.5 text-xs font-semibold text-white/50">
-              Indisponível
-            </span>
+              <span className="truncate">Ver informações</span>
+              <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+            </Link>
           )}
         </div>
       </div>
