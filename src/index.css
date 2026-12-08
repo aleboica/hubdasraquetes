@@ -19,7 +19,6 @@
   --acento: #a3e635;
   --acento-texto: #0a0a0a;
   --linha: rgb(248 247 244 / 0.11);
-  --painel: rgb(16 16 18 / 0.72);
   --mistura: lighten;
   --ease: cubic-bezier(0.2, 0.7, 0.1, 1);
 }
@@ -57,105 +56,36 @@
   }
 }
 
-/* Grão sutil de película cinematográfica */
-.cine-grain::after {
-  content: "";
-  position: absolute;
-  inset: -40%;
-  z-index: 5;
-  pointer-events: none;
-  opacity: 0.045;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  animation: cine-grao 1s steps(4) infinite;
-}
-
-@keyframes cine-grao {
-  25% { transform: translate(-3%, 2%); }
-  50% { transform: translate(2%, -3%); }
-  75% { transform: translate(-2%, -1%); }
-}
-
-/* Abertura cinematográfica controlada pela rolagem */
-.cine {
-  position: relative;
-  height: 430vh;
-  background: var(--fundo);
-}
-
-.cine-palco {
+/* Hero com vídeo em loop contínuo, fixo no scroll até a seção de pesquisa subir por cima */
+.hero-sticky {
   position: sticky;
   top: 0;
+  z-index: 0;
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
+  background-color: #0a0a0a;
 }
 
-.cine-canvas {
+.hero-scrim {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-.cine-vinheta {
-  position: absolute;
-  inset: 0;
-  z-index: 6;
+  z-index: 2;
   pointer-events: none;
   background:
-    radial-gradient(125% 95% at 50% 42%, transparent 36%, rgb(10 10 10 / 0.78) 100%),
-    linear-gradient(to bottom, rgb(10 10 10 / 0.58) 0%, transparent 22%, transparent 60%, var(--fundo) 100%);
+    linear-gradient(to right, rgb(10 10 10 / 0.78) 0%, rgb(10 10 10 / 0.34) 55%, rgb(10 10 10 / 0.18) 100%),
+    linear-gradient(to top, rgb(10 10 10 / 0.92) 0%, rgb(10 10 10 / 0.35) 38%, rgb(10 10 10 / 0.42) 100%);
 }
 
-.momento {
-  position: absolute;
+/* Cortina da pesquisa/calendário que desliza suavemente por cima do vídeo fixo */
+.curtain-main {
+  position: relative;
   z-index: 10;
-  inset: auto clamp(16px, 5vw, 64px) clamp(92px, 13vh, 132px);
-  max-width: 660px;
-  opacity: 0;
-  transform: translateY(28px) scale(0.985);
-  filter: blur(8px);
-  transition: opacity 0.55s var(--ease), transform 0.75s var(--ease), filter 0.55s var(--ease);
-  pointer-events: none;
+  background-color: #0a0a0a;
+  box-shadow: 0 -32px 90px rgb(0 0 0 / 0.85);
 }
 
-.momento.ativo {
-  opacity: 1;
-  transform: none;
-  filter: none;
-  pointer-events: auto;
-}
-
-.momento--direita {
-  left: auto;
-  right: clamp(16px, 5vw, 64px);
-}
-
-.momento--centro {
-  left: 50%;
-  right: auto;
-  max-width: none;
-  width: min(920px, calc(100% - 32px));
-  transform: translate(-50%, 28px) scale(0.985);
-}
-
-.momento--centro.ativo {
-  transform: translate(-50%, 0) scale(1);
-}
-
-/* Painel de vidro editorial (Preto Carvão + Grafite) */
-.painel-vidro {
-  background: linear-gradient(155deg, rgb(24 24 27 / 0.78), rgb(10 10 10 / 0.86));
-  border: 1px solid rgb(248 247 244 / 0.12);
-  border-radius: 24px;
-  padding: clamp(22px, 3vw, 42px);
-  backdrop-filter: blur(22px) saturate(1.15);
-  -webkit-backdrop-filter: blur(22px) saturate(1.15);
-  box-shadow: 0 28px 72px rgb(0 0 0 / 0.55), inset 0 1px 0 rgb(248 247 244 / 0.08);
-}
-
-/* Spotlight interativo nos cards (segue o cursor) */
+/* Spotlight interativo nos cards de torneio (segue o cursor) */
 .spotlight-card {
   position: relative;
   background: linear-gradient(165deg, #18181b 0%, #111113 100%);
@@ -188,7 +118,7 @@
   opacity: 1;
 }
 
-/* Imagens fundidas ao fundo #0A0A0A — sem borda, sem quadrado, sem recorte */
+/* Imagens fundidas de forma fluida ao fundo #0A0A0A — sem borda, sem quadrado, sem pop-up por cima */
 .arte {
   position: absolute;
   z-index: 0;
@@ -201,41 +131,41 @@
 
 .arte--direita {
   inset: 0 0 0 auto;
-  width: min(64vw, 960px);
+  width: min(60vw, 880px);
   height: 100%;
-  opacity: 0.92;
+  opacity: 0.88;
   -webkit-mask-image:
-    linear-gradient(to right, transparent 0%, #000 32%, #000 94%, transparent 100%),
-    linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);
+    linear-gradient(to right, transparent 0%, transparent 12%, #000 44%, #000 94%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, #000 16%, #000 84%, transparent 100%);
   mask-image:
-    linear-gradient(to right, transparent 0%, #000 32%, #000 94%, transparent 100%),
-    linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);
+    linear-gradient(to right, transparent 0%, transparent 12%, #000 44%, #000 94%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, #000 16%, #000 84%, transparent 100%);
 }
 
 .arte--esquerda {
   inset: 0 auto 0 0;
-  width: min(64vw, 960px);
+  width: min(60vw, 880px);
   height: 100%;
-  opacity: 0.92;
+  opacity: 0.88;
   -webkit-mask-image:
-    linear-gradient(to left, transparent 0%, #000 32%, #000 94%, transparent 100%),
-    linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);
+    linear-gradient(to left, transparent 0%, transparent 12%, #000 44%, #000 94%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, #000 16%, #000 84%, transparent 100%);
   mask-image:
-    linear-gradient(to left, transparent 0%, #000 32%, #000 94%, transparent 100%),
-    linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);
+    linear-gradient(to left, transparent 0%, transparent 12%, #000 44%, #000 94%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, #000 16%, #000 84%, transparent 100%);
 }
 
 .arte--fundo {
   inset: 0;
   width: 100%;
   height: 100%;
-  opacity: 0.56;
+  opacity: 0.36;
   -webkit-mask-image:
-    radial-gradient(closest-side, #000 30%, transparent 100%),
-    linear-gradient(to bottom, transparent 0%, #000 20%, #000 80%, transparent 100%);
+    radial-gradient(closest-side, #000 28%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%);
   mask-image:
-    radial-gradient(closest-side, #000 30%, transparent 100%),
-    linear-gradient(to bottom, transparent 0%, #000 20%, #000 80%, transparent 100%);
+    radial-gradient(closest-side, #000 28%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%);
 }
 
 /* Grade arquitetônica sutil no calendário */
@@ -245,12 +175,6 @@
     linear-gradient(to right, rgb(248 247 244 / 0.03) 1px, transparent 1px),
     linear-gradient(to bottom, rgb(248 247 244 / 0.03) 1px, transparent 1px);
   background-size: 72px 72px;
-}
-
-/* Textura sutil de papel editorial (#F8F7F4) para destaque de contraste */
-.paper-surface {
-  background-color: #f8f7f4;
-  color: #0a0a0a;
 }
 
 /* Botão flutuante de WhatsApp */
@@ -311,27 +235,10 @@
 }
 
 @media (max-width: 860px) {
-  .momento,
-  .momento--direita,
-  .momento--centro {
-    left: 16px;
-    right: 16px;
-    width: auto;
-    bottom: max(108px, 14vh);
-  }
-  .momento--centro {
-    transform: translateY(24px) scale(0.985);
-  }
-  .momento--centro.ativo {
-    transform: none;
-  }
-  .painel-vidro {
-    padding: 18px 20px;
-  }
   .arte--direita,
   .arte--esquerda {
     width: 100%;
-    opacity: 0.42;
+    opacity: 0.28;
     -webkit-mask-image:
       linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%),
       radial-gradient(closest-side, #000 35%, transparent 100%);
@@ -342,12 +249,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cine-grain::after,
   .whats-fab::after {
     animation: none !important;
-  }
-  .momento {
-    transition: opacity 0.2s linear;
-    filter: none;
   }
 }

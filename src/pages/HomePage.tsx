@@ -35,7 +35,7 @@ import {
 } from '@/lib/torneios';
 import type { Torneio } from '@/types/database';
 import { Navbar } from '@/components/Navbar';
-import { CinematicOpening, type HeroSearchFilters } from '@/components/CinematicOpening';
+import { CinematicOpening } from '@/components/CinematicOpening';
 import { TorneioCard } from '@/components/TorneioCard';
 import { CalendarioMensal } from '@/components/CalendarioMensal';
 import { ComoFuncionaSection } from '@/components/ComoFuncionaSection';
@@ -218,13 +218,6 @@ export default function HomePage() {
     }
   }
 
-  function handleHeroChangeFilters(next: Partial<HeroSearchFilters>) {
-    if (next.esporte !== undefined) setEsporteFiltro(next.esporte);
-    if (next.onde !== undefined) setOndeFiltro(next.onde);
-    if (next.periodo !== undefined) setPeriodoFiltro(next.periodo);
-    if (next.categoria !== undefined) setCategoriaFiltro(next.categoria);
-  }
-
   function scrollToCalendario() {
     const target = document.getElementById('torneios');
     if (target) {
@@ -261,23 +254,14 @@ export default function HomePage() {
     <div className="flex min-h-[100dvh] flex-col bg-[#0A0A0A] text-[#F8F7F4]">
       <Navbar totalTorneios={loading ? null : metricas.totalAtivos} />
 
-      {/* 01 · HERO CINEMATOGRÁFICO (160 FRAMES GOOGLE FLOW / VEO 3.1 CONTROLADOS PELO SCROLL) */}
-      <CinematicOpening
-        totalTorneios={loading ? null : metricas.totalAtivos}
-        totalFrames={160}
-        cidadesSugestoes={metricas.cidadesLista}
-        filters={{
-          esporte: esporteFiltro,
-          onde: ondeFiltro,
-          periodo: periodoFiltro,
-          categoria: categoriaFiltro,
-        }}
-        onChangeFilters={handleHeroChangeFilters}
-        onSearchSubmit={scrollToCalendario}
-      />
+      {/* 01 · HERO EM VÍDEO LOOP CONTÍNUO FIXO NO SCROLL ATÉ A ÁREA DE PESQUISA */}
+      <CinematicOpening totalTorneios={loading ? null : metricas.totalAtivos} />
 
-      {/* 02 · CALENDÁRIO & VITRINE INTERATIVA DE TORNEIOS */}
-      <main id="torneios" className="court-grid-bg scroll-mt-14 border-t border-white/10 py-16 sm:py-24">
+      {/* 02 · CALENDÁRIO & VITRINE INTERATIVA DE TORNEIOS (SOBE COMO CORTINA SOBRE O VÍDEO) */}
+      <main
+        id="torneios"
+        className="curtain-main court-grid-bg scroll-mt-14 border-t border-white/10 py-16 sm:py-24"
+      >
         <div className="mx-auto max-w-7xl space-y-7 px-4 sm:px-6 lg:px-8">
           {/* Cabeçalho da Seção 02 */}
           <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
@@ -705,7 +689,7 @@ export default function HomePage() {
       <OrganizadoresSection />
 
       {/* 06 · FOOTER EDITORIAL */}
-      <footer className="border-t border-white/10 bg-[#0A0A0A] px-4 py-14 text-[#A1A1AA] sm:px-6 lg:px-8">
+      <footer className="relative z-10 border-t border-white/10 bg-[#0A0A0A] px-4 py-14 text-[#A1A1AA] sm:px-6 lg:px-8">
         <div className="mx-auto max-w-7xl">
           <div className="grid grid-cols-1 gap-10 pb-10 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-3 sm:col-span-2 lg:col-span-1">
