@@ -6,9 +6,12 @@ import {
 import { coletarTorneiosCobrapa } from './sources/cobrapa.js';
 import { coletarTorneiosCsvFeeds } from './sources/csvFeed.js';
 import { coletarTorneiosItfBeachTennis } from './sources/itfBeachTennis.js';
+import { coletarTorneiosOTicketPlay } from './sources/oticketPlay.js';
+import { coletarTorneiosPickleballIntegrado } from './sources/pickleballIntegrado.js';
 import { coletarTorneiosRankingBt } from './sources/rankingBt.js';
 import { coletarTorneiosSympla } from './sources/sympla.js';
 import { coletarTorneiosTenisIntegrado } from './sources/tenisIntegrado.js';
+import { coletarTorneiosTorneioJa } from './sources/torneioJa.js';
 import type { SyncRunReport, SyncSourceSummary, TorneioNormalizado } from './types.js';
 
 interface FonteColeta {
@@ -26,12 +29,24 @@ export async function executarSincronizacaoCompleta(): Promise<SyncRunReport> {
       executar: () => coletarTorneiosTenisIntegrado(6),
     },
     {
+      nome: 'TorneioJá (Beach Tennis / Raquetes)',
+      executar: () => coletarTorneiosTorneioJa(),
+    },
+    {
+      nome: 'Pickleball Integrado (CBP / Federações)',
+      executar: () => coletarTorneiosPickleballIntegrado(12),
+    },
+    {
       nome: 'COBRAPA (Padel Brasil)',
       executar: () => coletarTorneiosCobrapa(12),
     },
     {
       nome: 'ITF Beach Tennis Tour Brasil',
       executar: () => coletarTorneiosItfBeachTennis(),
+    },
+    {
+      nome: 'OTicket Play (API pública)',
+      executar: () => coletarTorneiosOTicketPlay(),
     },
     {
       nome: 'Ranking BT (Litoral SP / LetzPlay)',
