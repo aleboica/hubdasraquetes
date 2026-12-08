@@ -1,0 +1,353 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Space Grotesk", "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --color-charcoal: #0a0a0a;
+  --color-graphite: #18181b;
+  --color-paper: #f8f7f4;
+  --color-lime-court: #a3e635;
+  --color-lime-strong: #84cc16;
+}
+
+:root {
+  --fundo: #0a0a0a;
+  --superficie: #18181b;
+  --papel: #f8f7f4;
+  --texto: #f8f7f4;
+  --texto-suave: #a1a1aa;
+  --acento: #a3e635;
+  --acento-texto: #0a0a0a;
+  --linha: rgb(248 247 244 / 0.11);
+  --painel: rgb(16 16 18 / 0.72);
+  --mistura: lighten;
+  --ease: cubic-bezier(0.2, 0.7, 0.1, 1);
+}
+
+@layer base {
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--fundo);
+    color: var(--texto);
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    overflow-x: clip;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--fundo);
+    color: var(--texto);
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+  }
+
+  button, a, select, input, textarea {
+    touch-action: manipulation;
+  }
+}
+
+/* Grão sutil de película cinematográfica */
+.cine-grain::after {
+  content: "";
+  position: absolute;
+  inset: -40%;
+  z-index: 5;
+  pointer-events: none;
+  opacity: 0.045;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: cine-grao 1s steps(4) infinite;
+}
+
+@keyframes cine-grao {
+  25% { transform: translate(-3%, 2%); }
+  50% { transform: translate(2%, -3%); }
+  75% { transform: translate(-2%, -1%); }
+}
+
+/* Abertura cinematográfica controlada pela rolagem */
+.cine {
+  position: relative;
+  height: 430vh;
+  background: var(--fundo);
+}
+
+.cine-palco {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.cine-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.cine-vinheta {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  background:
+    radial-gradient(125% 95% at 50% 42%, transparent 36%, rgb(10 10 10 / 0.78) 100%),
+    linear-gradient(to bottom, rgb(10 10 10 / 0.58) 0%, transparent 22%, transparent 60%, var(--fundo) 100%);
+}
+
+.momento {
+  position: absolute;
+  z-index: 10;
+  inset: auto clamp(16px, 5vw, 64px) clamp(92px, 13vh, 132px);
+  max-width: 660px;
+  opacity: 0;
+  transform: translateY(28px) scale(0.985);
+  filter: blur(8px);
+  transition: opacity 0.55s var(--ease), transform 0.75s var(--ease), filter 0.55s var(--ease);
+  pointer-events: none;
+}
+
+.momento.ativo {
+  opacity: 1;
+  transform: none;
+  filter: none;
+  pointer-events: auto;
+}
+
+.momento--direita {
+  left: auto;
+  right: clamp(16px, 5vw, 64px);
+}
+
+.momento--centro {
+  left: 50%;
+  right: auto;
+  max-width: none;
+  width: min(920px, calc(100% - 32px));
+  transform: translate(-50%, 28px) scale(0.985);
+}
+
+.momento--centro.ativo {
+  transform: translate(-50%, 0) scale(1);
+}
+
+/* Painel de vidro editorial (Preto Carvão + Grafite) */
+.painel-vidro {
+  background: linear-gradient(155deg, rgb(24 24 27 / 0.78), rgb(10 10 10 / 0.86));
+  border: 1px solid rgb(248 247 244 / 0.12);
+  border-radius: 24px;
+  padding: clamp(22px, 3vw, 42px);
+  backdrop-filter: blur(22px) saturate(1.15);
+  -webkit-backdrop-filter: blur(22px) saturate(1.15);
+  box-shadow: 0 28px 72px rgb(0 0 0 / 0.55), inset 0 1px 0 rgb(248 247 244 / 0.08);
+}
+
+/* Spotlight interativo nos cards (segue o cursor) */
+.spotlight-card {
+  position: relative;
+  background: linear-gradient(165deg, #18181b 0%, #111113 100%);
+  border: 1px solid rgb(248 247 244 / 0.1);
+  transition: transform 0.32s var(--ease), border-color 0.32s var(--ease), box-shadow 0.32s var(--ease);
+}
+
+.spotlight-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.32s ease;
+  background: radial-gradient(
+    400px circle at var(--mx, 50%) var(--my, 50%),
+    rgb(163 230 53 / 0.12),
+    transparent 56%
+  );
+}
+
+.spotlight-card:hover {
+  transform: translateY(-3px);
+  border-color: rgb(163 230 53 / 0.38);
+  box-shadow: 0 20px 48px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(163 230 53 / 0.12);
+}
+
+.spotlight-card:hover::before {
+  opacity: 1;
+}
+
+/* Imagens fundidas ao fundo #0A0A0A — sem borda, sem quadrado, sem recorte */
+.arte {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  object-fit: cover;
+  mix-blend-mode: var(--mistura);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+
+.arte--direita {
+  inset: 0 0 0 auto;
+  width: min(64vw, 960px);
+  height: 100%;
+  opacity: 0.92;
+  -webkit-mask-image:
+    linear-gradient(to right, transparent 0%, #000 32%, #000 94%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);
+  mask-image:
+    linear-gradient(to right, transparent 0%, #000 32%, #000 94%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);
+}
+
+.arte--esquerda {
+  inset: 0 auto 0 0;
+  width: min(64vw, 960px);
+  height: 100%;
+  opacity: 0.92;
+  -webkit-mask-image:
+    linear-gradient(to left, transparent 0%, #000 32%, #000 94%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);
+  mask-image:
+    linear-gradient(to left, transparent 0%, #000 32%, #000 94%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);
+}
+
+.arte--fundo {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.56;
+  -webkit-mask-image:
+    radial-gradient(closest-side, #000 30%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, #000 20%, #000 80%, transparent 100%);
+  mask-image:
+    radial-gradient(closest-side, #000 30%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, #000 20%, #000 80%, transparent 100%);
+}
+
+/* Grade arquitetônica sutil no calendário */
+.court-grid-bg {
+  background-color: #0a0a0a;
+  background-image:
+    linear-gradient(to right, rgb(248 247 244 / 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(248 247 244 / 0.03) 1px, transparent 1px);
+  background-size: 72px 72px;
+}
+
+/* Textura sutil de papel editorial (#F8F7F4) para destaque de contraste */
+.paper-surface {
+  background-color: #f8f7f4;
+  color: #0a0a0a;
+}
+
+/* Botão flutuante de WhatsApp */
+.whats-fab {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  z-index: 60;
+  width: 56px;
+  height: 56px;
+  border-radius: 9999px;
+  display: grid;
+  place-items: center;
+  background: #25d366;
+  color: #fff;
+  box-shadow: 0 12px 30px rgb(0 0 0 / 0.52);
+  transform: scale(0);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.45s var(--ease), opacity 0.35s var(--ease);
+}
+
+.whats-fab.visivel {
+  transform: scale(1);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.whats-fab:hover {
+  transform: scale(1.08);
+}
+
+.whats-fab::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 2px solid #25d366;
+  animation: whats-pulso 2.6s ease-out infinite;
+}
+
+@keyframes whats-pulso {
+  from { transform: scale(1); opacity: 0.7; }
+  to { transform: scale(1.55); opacity: 0; }
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.safe-bottom {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+@media (max-width: 860px) {
+  .momento,
+  .momento--direita,
+  .momento--centro {
+    left: 16px;
+    right: 16px;
+    width: auto;
+    bottom: max(108px, 14vh);
+  }
+  .momento--centro {
+    transform: translateY(24px) scale(0.985);
+  }
+  .momento--centro.ativo {
+    transform: none;
+  }
+  .painel-vidro {
+    padding: 18px 20px;
+  }
+  .arte--direita,
+  .arte--esquerda {
+    width: 100%;
+    opacity: 0.42;
+    -webkit-mask-image:
+      linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%),
+      radial-gradient(closest-side, #000 35%, transparent 100%);
+    mask-image:
+      linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%),
+      radial-gradient(closest-side, #000 35%, transparent 100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cine-grain::after,
+  .whats-fab::after {
+    animation: none !important;
+  }
+  .momento {
+    transition: opacity 0.2s linear;
+    filter: none;
+  }
+}

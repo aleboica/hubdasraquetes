@@ -1,0 +1,262 @@
+import { neon } from '@/lib/neon';
+import { sanitizeExternalUrl } from '@/lib/utils';
+import type { Torneio } from '@/types/database';
+
+export function parseLocalDate(dateStr: string): Date {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
+export function toISODateLocal(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getTodayLocal(): Date {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+const MESES_CURTOS = [
+  'Jan',
+  'Fev',
+  'Mar',
+  'Abr',
+  'Mai',
+  'Jun',
+  'Jul',
+  'Ago',
+  'Set',
+  'Out',
+  'Nov',
+  'Dez',
+];
+
+export function formatDateRange(dataInicio: string, dataFim?: string | null): string {
+  const inicio = parseLocalDate(dataInicio);
+  const diaIni = String(inicio.getDate()).padStart(2, '0');
+  const mesIni = MESES_CURTOS[inicio.getMonth()];
+
+  if (!dataFim || dataFim === dataInicio) {
+    return `${diaIni} de ${mesIni}`;
+  }
+
+  const fim = parseLocalDate(dataFim);
+  const diaFim = String(fim.getDate()).padStart(2, '0');
+  const mesFim = MESES_CURTOS[fim.getMonth()];
+
+  if (inicio.getMonth() === fim.getMonth() && inicio.getFullYear() === fim.getFullYear()) {
+    return `${diaIni} a ${diaFim} de ${mesIni}`;
+  }
+
+  return `${diaIni} ${mesIni} a ${diaFim} ${mesFim}`;
+}
+
+export function formatCalendarBadge(
+  dataInicio: string,
+  dataFim?: string | null
+): { dias: string; mes: string } {
+  const inicio = parseLocalDate(dataInicio);
+  const diaIni = String(inicio.getDate()).padStart(2, '0');
+  const mesIni = MESES_CURTOS[inicio.getMonth()].toUpperCase();
+
+  if (!dataFim || dataFim === dataInicio) {
+    return { dias: diaIni, mes: mesIni };
+  }
+
+  const fim = parseLocalDate(dataFim);
+  const diaFim = String(fim.getDate()).padStart(2, '0');
+  if (inicio.getMonth() === fim.getMonth()) {
+    return { dias: `${diaIni}-${diaFim}`, mes: mesIni };
+  }
+
+  const mesFim = MESES_CURTOS[fim.getMonth()].toUpperCase();
+  return { dias: `${diaIni}/${diaFim}`, mes: `${mesIni}-${mesFim}` };
+}
+
+export function formatFullDateBR(dateStr: string): string {
+  const date = parseLocalDate(dateStr);
+  return new Intl.DateTimeFormat('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(date);
+}
+
+export function formatTimestampBR(isoStr: string): string {
+  const date = new Date(isoStr);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(date);
+}
+
+export function getDaysUntil(dateStr: string): number {
+  const today = getTodayLocal();
+  const target = parseLocalDate(dateStr);
+  const diffMs = target.getTime() - today.getTime();
+  return Math.round(diffMs / (1000 * 60 * 60 * 24));
+}
+
+export type PeriodoFiltro =
+  | 'todos'
+  | 'fim_de_semana'
+  | 'proximos_7'
+  | 'este_mes'
+  | 'proximo_mes'
+  | 'data_especifica';
+
+export function matchesPeriodo(
+  torneio: Pick<Torneio, 'data_inicio' | 'data_fim'>,
+  periodo: PeriodoFiltro,
+  dataEspecifica?: string
+): boolean {
+  const today = getTodayLocal();
+  const inicio = parseLocalDate(torneio.data_inicio);
+  const fim = torneio.data_fim ? parseLocalDate(torneio.data_fim) : inicio;
+
+  if (periodo === 'todos') {
+    return fim >= today;
+  }
+
+  if (periodo === 'proximos_7') {
+    const limite = new Date(today);
+    limite.setDate(limite.getDate() + 7);
+    return inicio <= limite && fim >= today;
+  }
+
+  if (periodo === 'fim_de_semana') {
+    const dayOfWeek = today.getDay(); // 0=Dom, 5=Sex, 6=Sab
+    const daysToFriday = dayOfWeek === 0 ? -2 : dayOfWeek === 6 ? -1 : 5 - dayOfWeek;
+    const friday = new Date(today);
+    friday.setDate(today.getDate() + daysToFriday);
+    const sunday = new Date(friday);
+    sunday.setDate(friday.getDate() + 2);
+    return inicio <= sunday && fim >= friday;
+  }
+
+  if (periodo === 'este_mes') {
+    const first = new Date(today.getFullYear(), today.getMonth(), 1);
+    const last = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+    return inicio <= last && fim >= first && fim >= today;
+  }
+
+  if (periodo === 'proximo_mes') {
+    const first = new Date(today.getFullYear(), today.getMonth() + 1, 1);
+    const last = new Date(today.getFullYear(), today.getMonth() + 2, 0);
+    return inicio <= last && fim >= first;
+  }
+
+  if (periodo === 'data_especifica' && dataEspecifica) {
+    const target = parseLocalDate(dataEspecifica);
+    return inicio <= target && fim >= target;
+  }
+
+  return true;
+}
+
+export function buildWhatsAppMessage(
+  torneio: Pick<
+    Torneio,
+    'id' | 'titulo' | 'esporte' | 'data_inicio' | 'data_fim' | 'local_nome' | 'cidade' | 'estado' | 'categorias' | 'plataforma_origem' | 'link_inscricao'
+  >,
+  originUrl?: string
+): string {
+  const datas = formatDateRange(torneio.data_inicio, torneio.data_fim);
+  const categoriasTxt =
+    torneio.categorias && torneio.categorias.length > 0
+      ? torneio.categorias.slice(0, 6).join(', ')
+      : 'Diversas categorias';
+  const safeInscricao = sanitizeExternalUrl(torneio.link_inscricao);
+  const pageLink =
+    originUrl && torneio.id ? `${originUrl}/torneio/${torneio.id}` : null;
+
+  const lines = [
+    `🎾 *Bora jogar esse torneio juntos?*`,
+    ``,
+    `🏆 *${torneio.titulo}*`,
+    `🏅 Esporte: ${torneio.esporte}`,
+    `📅 Data: ${datas}`,
+    `📍 Local: ${torneio.local_nome} — ${torneio.cidade}/${torneio.estado}`,
+    `🎯 Categorias: ${categoriasTxt}`,
+    `🎟️ Inscrição (${torneio.plataforma_origem}): ${safeInscricao || 'Ver no HUB das Raquetes'}`,
+  ];
+
+  if (pageLink) {
+    lines.push(`🔗 Detalhes no HUB das Raquetes: ${pageLink}`);
+  }
+
+  return lines.join('\n');
+}
+
+export function buildWhatsAppShareUrl(
+  torneio: Pick<
+    Torneio,
+    'id' | 'titulo' | 'esporte' | 'data_inicio' | 'data_fim' | 'local_nome' | 'cidade' | 'estado' | 'categorias' | 'plataforma_origem' | 'link_inscricao'
+  >
+): string {
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const message = buildWhatsAppMessage(torneio, origin);
+  return `https://wa.me/?text=${encodeURIComponent(message)}`;
+}
+
+export function detectarPlataformaPorUrl(url: string): string {
+  const trimmed = url.trim();
+  if (!trimmed) return 'Site Oficial';
+  try {
+    const hostname = new URL(trimmed).hostname.replace(/^www\./, '').toLowerCase();
+    if (hostname.includes('letzplay')) return 'LetzPlay';
+    if (hostname.includes('oticketplay') || hostname.includes('oticket')) return 'OTicket Play';
+    if (hostname.includes('caasp')) return 'CAASP';
+    if (hostname.includes('totalticket')) return 'Total Tickets';
+    if (hostname.includes('spbttour')) return 'SPBT Tour';
+    if (hostname.includes('torneiosja')) return 'Torneios Já';
+    if (hostname.includes('rankingbt')) return 'Ranking BT';
+    if (hostname.includes('boraproplay')) return 'Bora Pro Play';
+    if (hostname.includes('tenisintegrado')) return 'Tênis Integrado';
+    if (hostname.includes('grippo')) return 'Grippo';
+    if (hostname.includes('rankedin')) return 'RankedIn';
+    if (hostname.includes('sympla')) return 'Sympla';
+    if (hostname.includes('ticketsports')) return 'Ticket Sports';
+    if (hostname.includes('tournify')) return 'Tournify';
+    if (hostname.includes('cbt-tenis') || hostname === 'cbt.org.br') return 'CBT';
+    if (hostname.includes('hubraquets')) return 'HubRaquets';
+    return hostname || 'Site Oficial';
+  } catch {
+    return 'Site Oficial';
+  }
+}
+
+export async function trackInscricaoClick(torneioId: string): Promise<number | null> {
+  try {
+    const { data, error } = await neon.rpc('incrementar_clique_inscricao', {
+      p_torneio_id: torneioId,
+    });
+    if (error) {
+      console.warn('[HubRaquets] Falha ao contabilizar clique:', error);
+      return null;
+    }
+    return typeof data === 'number' ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function trackWhatsAppShare(torneioId: string): Promise<number | null> {
+  try {
+    const { data, error } = await neon.rpc('incrementar_compartilhamento_whatsapp', {
+      p_torneio_id: torneioId,
+    });
+    if (error) {
+      console.warn('[HubRaquets] Falha ao contabilizar compartilhamento:', error);
+      return null;
+    }
+    return typeof data === 'number' ? data : null;
+  } catch {
+    return null;
+  }
+}

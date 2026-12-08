@@ -1,0 +1,63 @@
+{
+  "nome": "Hub das Raquetes",
+  "slug": "hub-das-raquetes",
+  "negocio": "Plataforma web gratuita que centraliza, em um único calendário público e atualizado diariamente, os torneios de esportes de raquete do Brasil (Beach Tennis, Tênis, Padel e Pickleball), reunindo eventos dispersos em dezenas de sites e aplicativos (LetzPlay, OTicket Play, Tênis Integrado, Grippo, RankedIn, Sympla, Ticket Sports, Tournify, CBT e federações).",
+  "publico": "Jogadores amadores e competidores de todas as categorias (Iniciante a Open/Pro) em todo o Brasil, com forte concentração inicial em São Paulo/SP e principais polos de raquete, além de organizadores de campeonatos e donos de arenas.",
+  "identidade": {
+    "cores": {
+      "fundo": "#0A0A0A",
+      "superficie": "#18181B",
+      "papel": "#F8F7F4",
+      "texto": "#F8F7F4",
+      "acento": "#A3E635"
+    },
+    "fontes": {
+      "titulo": "Space Grotesk",
+      "texto": "Inter"
+    },
+    "clima": [
+      "cinematográfico",
+      "minimalista de alto contraste",
+      "editorial esportivo",
+      "preciso",
+      "autêntico"
+    ],
+    "tema": "escuro"
+  },
+  "logo": "",
+  "copy": {
+    "frase_abertura": "Todos os torneios de raquete do Brasil em um só lugar.",
+    "subheadline": "Chega de procurar campeonatos em dezenas de sites e grupos. Filtre torneios de Beach Tennis, Tênis, Padel e Pickleball por cidade, data e categoria — e chame sua dupla em um clique.",
+    "diferenciais": [
+      "Radar Unificado: Centraliza torneios do LetzPlay, OTicket Play, Tênis Integrado, Grippo, Sympla, Ticket Sports, RankedIn e federações em um só lugar.",
+      "Busca Sem Ruído: Filtros rápidos por esporte, cidade/raio, fim de semana e categoria — exibindo apenas torneios públicos com inscrições abertas.",
+      "Convite Pronto para a Dupla: Botão Chamar Dupla que gera mensagem formatada no WhatsApp com nome, data, arena, categorias e link direto.",
+      "Alertas de Vagas: Aviso automático quando abrir torneio na cidade e categoria do atleta."
+    ],
+    "textos_prontos": "",
+    "depoimentos_reais": []
+  },
+  "referencias": [
+    "Apple (scroll-driven cinema)",
+    "Playtomic (esporte editorial)",
+    "Strava (precisão atlética de alto contraste)"
+  ],
+  "whatsapp": {
+    "numero": "5511930911488",
+    "mensagem": "Olá! Vim pelo site do Hub das Raquetes e gostaria de falar sobre torneios ou divulgação de evento."
+  },
+  "email_contato": "ale.boica@outlook.com.br",
+  "secoes": [
+    "Hero Cinematográfico (Scroll-Driven + Busca Rápida)",
+    "Calendário & Vitrine Interativa de Torneios",
+    "O Fim da Busca Fragmentada (Como Funciona)",
+    "Radar de Alertas para Atletas",
+    "Para Organizadores e Arenas",
+    "Footer"
+  ],
+  "conceito": "Da tensão silenciosa do overgrip ao impacto do saque sob os refletores da quadra: um único ponto de encontro para cada torneio de raquete no Brasil.",
+  "modelos": {
+    "video": "Google Flow (Veo 3.1 - Quality, 16:9, 1080p)",
+    "imagem": "Google Flow (Imagen, 16:9 / 3:2)"
+  }
+}
