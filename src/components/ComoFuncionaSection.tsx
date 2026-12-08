@@ -1,33 +1,27 @@
-const PLATAFORMAS_INTEGRADAS = [
-  'LetzPlay',
-  'OTicket Play',
-  'Tênis Integrado',
-  'Grippo',
-  'RankedIn',
-  'Sympla',
-  'Ticket Sports',
-  'Tournify',
-  'CBT',
-  'SPBT Tour',
-  'CAASP',
-  'Total Tickets',
-  'Torneios Já',
-  'Ranking BT',
-  'Bora Pro Play',
-];
+import { useMemo, useState } from 'react';
+import { ArrowUpRight, Filter, RefreshCw } from 'lucide-react';
+import {
+  DIRETORIO_PLATAFORMAS,
+  type ModoIntegracaoPlataforma,
+} from '@/lib/plataformas';
+
+interface ComoFuncionaSectionProps {
+  contagemPorPlataforma?: Record<string, number>;
+  onFiltrarPlataforma?: (plataforma: string) => void;
+}
 
 const PILARES = [
   {
     numero: '01',
     titulo: 'Radar Unificado',
     descricao:
-      'Centraliza torneios do LetzPlay, OTicket Play, Tênis Integrado, Grippo, Sympla, Ticket Sports, RankedIn e federações em uma única linha do tempo.',
+      'Sincroniza diariamente as fontes públicas oficiais (CBT, COBRAPA, ITF, CBP, TorneioJá, Ranking BT, OTicket Play e Sympla) em uma única linha do tempo.',
   },
   {
     numero: '02',
-    titulo: 'Busca Sem Ruído',
+    titulo: 'Cobertura das Plataformas Fechadas',
     descricao:
-      'Filtros objetivos por esporte, cidade, fim de semana e categoria — exibindo apenas etapas públicas com inscrições abertas.',
+      'Para sites por arena ou com acesso restrito (LetzPlay, FIP, ITF Pro, RankedIn, CAASP, SPBT, Total Ticket, Tournify, Grippo e Bora Pro Play), reunimos atalhos diretos e curadoria contínua.',
   },
   {
     numero: '03',
@@ -43,11 +37,39 @@ const PILARES = [
   },
 ];
 
-export function ComoFuncionaSection() {
+export function ComoFuncionaSection({
+  contagemPorPlataforma = {},
+  onFiltrarPlataforma,
+}: ComoFuncionaSectionProps) {
+  const [filtroModo, setFiltroModo] = useState<'todas' | ModoIntegracaoPlataforma>('todas');
+
+  const plataformasVisiveis = useMemo(() => {
+    if (filtroModo === 'todas') return DIRETORIO_PLATAFORMAS;
+    return DIRETORIO_PLATAFORMAS.filter((p) => p.modo === filtroModo);
+  }, [filtroModo]);
+
+  const totalSync = DIRETORIO_PLATAFORMAS.filter((p) => p.modo === 'sync_diario').length;
+  const totalDireto = DIRETORIO_PLATAFORMAS.filter((p) => p.modo === 'acesso_direto').length;
+
+  function contarEtapas(chaves: string[]): { total: number; chavePrincipal: string | null } {
+    let total = 0;
+    let chavePrincipal: string | null = null;
+    let maxVal = 0;
+    for (const ch of chaves) {
+      const n = contagemPorPlataforma[ch] ?? 0;
+      total += n;
+      if (n > maxVal) {
+        maxVal = n;
+        chavePrincipal = ch;
+      }
+    }
+    return { total, chavePrincipal };
+  }
+
   return (
     <section
       id="como-funciona"
-      className="relative z-10 isolate flex min-h-[84vh] items-center overflow-hidden border-t border-white/10 bg-[#0A0A0A] px-4 py-20 text-[#F8F7F4] sm:px-6 sm:py-28 lg:px-8"
+      className="relative z-10 isolate overflow-hidden border-t border-white/10 bg-[#0A0A0A] px-4 py-20 text-[#F8F7F4] sm:px-6 sm:py-28 lg:px-8"
       aria-labelledby="como-funciona-titulo"
     >
       {/* Arte editorial à direita dissolvida no fundo #0A0A0A */}
@@ -59,8 +81,8 @@ export function ComoFuncionaSection() {
         className="arte arte--direita"
       />
 
-      {/* Texto fluido direto sobre o espaço escuro à esquerda (sem caixa/pop-up) */}
-      <div className="relative z-10 mx-auto w-full max-w-7xl">
+      <div className="relative z-10 mx-auto w-full max-w-7xl space-y-16">
+        {/* Bloco editorial superior (texto fluido direto no fundo escuro) */}
         <div className="max-w-xl lg:max-w-2xl">
           <span className="font-mono text-[11px] font-semibold tracking-[0.24em] text-[#A3E635] uppercase">
             03 · O Fim da Busca Fragmentada
@@ -75,9 +97,9 @@ export function ComoFuncionaSection() {
 
           <p className="mt-4 max-w-xl text-sm leading-relaxed text-[#D4D4D8] sm:text-base">
             Cada federação, arena e sistema publica datas, categorias e valores de um jeito. O{' '}
-            <strong className="font-semibold text-[#F8F7F4]">Hub das Raquetes</strong> coleta,
-            padroniza e mantém o calendário atualizado diariamente, levando você ao link oficial da
-            inscrição sem intermediários.
+            <strong className="font-semibold text-[#F8F7F4]">Hub das Raquetes</strong> sincroniza
+            automaticamente todos os calendários abertos do Brasil e centraliza o acesso direto às
+            plataformas fechadas — sem intermediários.
           </p>
 
           <dl className="mt-8 divide-y divide-white/10 border-t border-white/10">
@@ -100,18 +122,135 @@ export function ComoFuncionaSection() {
               </div>
             ))}
           </dl>
+        </div>
 
-          <div className="mt-7 border-t border-white/10 pt-5">
-            <p className="font-mono text-[10px] font-semibold tracking-[0.2em] text-[#71717A] uppercase">
-              Fontes monitoradas no Brasil
-            </p>
-            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs font-medium text-[#D4D4D8]">
-              {PLATAFORMAS_INTEGRADAS.map((plat) => (
-                <span key={plat} className="text-[#A1A1AA]">
-                  {plat}
-                </span>
-              ))}
+        {/* Diretório Interativo das 17 Plataformas (Sync Automático + Acesso Direto) */}
+        <div className="border-t border-white/10 pt-12">
+          <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+            <div>
+              <p className="font-mono text-[11px] font-semibold tracking-[0.22em] text-[#A3E635] uppercase">
+                Radar de Plataformas · Brasil & Circuito Internacional
+              </p>
+              <h3 className="mt-2 text-2xl font-bold tracking-tight text-[#F8F7F4] sm:text-3xl">
+                Todas as fontes em um diretório transparente
+              </h3>
+              <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-[#A1A1AA] sm:text-sm">
+                Veja quais sites sincronizam automaticamente todos os dias no calendário e acesse
+                em 1 clique o calendário oficial das plataformas fechadas ou por arena.
+              </p>
             </div>
+
+            <div className="inline-flex w-fit flex-wrap gap-1.5 rounded-xl border border-white/12 bg-[#18181B]/90 p-1">
+              <button
+                type="button"
+                onClick={() => setFiltroModo('todas')}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  filtroModo === 'todas'
+                    ? 'bg-[#A3E635] text-[#0A0A0A]'
+                    : 'text-[#A1A1AA] hover:text-[#F8F7F4]'
+                }`}
+              >
+                Todas ({DIRETORIO_PLATAFORMAS.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setFiltroModo('sync_diario')}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  filtroModo === 'sync_diario'
+                    ? 'bg-[#A3E635] text-[#0A0A0A]'
+                    : 'text-[#A1A1AA] hover:text-[#F8F7F4]'
+                }`}
+              >
+                Sync diário ({totalSync})
+              </button>
+              <button
+                type="button"
+                onClick={() => setFiltroModo('acesso_direto')}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  filtroModo === 'acesso_direto'
+                    ? 'bg-[#A3E635] text-[#0A0A0A]'
+                    : 'text-[#A1A1AA] hover:text-[#F8F7F4]'
+                }`}
+              >
+                Acesso direto ({totalDireto})
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-7 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+            {plataformasVisiveis.map((plat) => {
+              const { total, chavePrincipal } = contarEtapas(plat.chavesBanco);
+              const isSync = plat.modo === 'sync_diario';
+
+              return (
+                <article
+                  key={plat.id}
+                  className="flex flex-col justify-between rounded-2xl border border-white/10 bg-[#18181B]/90 p-4 transition-colors hover:border-white/25"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <h4 className="font-display text-sm font-bold text-[#F8F7F4] sm:text-base">
+                        {plat.nome}
+                      </h4>
+                      {isSync ? (
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#A3E635]/35 bg-[#A3E635]/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#A3E635]">
+                          <RefreshCw className="h-2.5 w-2.5" />
+                          Sync diário
+                        </span>
+                      ) : (
+                        <span className="inline-flex shrink-0 items-center rounded-full border border-white/12 bg-white/5 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#A1A1AA]">
+                          Acesso direto
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="mt-1 font-mono text-[10px] text-[#71717A]">{plat.regiao}</p>
+                    <p className="mt-2 text-xs leading-relaxed text-[#A1A1AA]">{plat.resumo}</p>
+
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {plat.esportes.map((esp) => (
+                        <span
+                          key={esp}
+                          className="rounded-md border border-white/10 bg-[#0A0A0A]/80 px-2 py-0.5 text-[10px] font-medium text-[#D4D4D8]"
+                        >
+                          {esp}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
+                    {total > 0 && chavePrincipal && onFiltrarPlataforma ? (
+                      <button
+                        type="button"
+                        onClick={() => onFiltrarPlataforma(chavePrincipal)}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#A3E635] hover:underline cursor-pointer"
+                      >
+                        <Filter className="h-3 w-3" />
+                        Ver {total} {total === 1 ? 'etapa' : 'etapas'} aqui
+                      </button>
+                    ) : (
+                      <a
+                        href="#alertas"
+                        className="text-[11px] font-medium text-[#71717A] transition-colors hover:text-[#F8F7F4]"
+                      >
+                        Enviar etapa encontrada
+                      </a>
+                    )}
+
+                    <a
+                      href={plat.urlOficial}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-white/12 bg-[#0A0A0A]/75 px-2.5 py-1 text-[11px] font-semibold text-[#F8F7F4] transition-colors hover:border-[#A3E635]/50 hover:text-[#A3E635]"
+                    >
+                      {plat.rotuloLink}
+                      <ArrowUpRight className="h-3 w-3" />
+                    </a>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </div>
       </div>

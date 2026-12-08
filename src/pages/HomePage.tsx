@@ -138,16 +138,19 @@ export default function HomePage() {
       Padel: 0,
       Pickleball: 0,
     };
+    const porPlataforma: Record<string, number> = {};
     for (const t of ativos) {
       if (t.esporte in porEsporte) {
         porEsporte[t.esporte] += 1;
       }
+      porPlataforma[t.plataforma_origem] = (porPlataforma[t.plataforma_origem] ?? 0) + 1;
     }
 
     return {
       totalAtivos: ativos.length,
       proximos7: proximos7.length,
       porEsporte,
+      porPlataforma,
       cidadesLista: Array.from(cidades).sort((a, b) => a.localeCompare(b, 'pt-BR')),
       cidadesNomes,
       estadosLista: Array.from(estados).sort(),
@@ -250,6 +253,17 @@ export default function HomePage() {
     } catch {
       showToast('Não foi possível copiar o link.', 'error');
     }
+  }
+
+  function filtrarPlataformaPeloDiretorio(plataforma: string) {
+    setEsporteFiltro('Todos');
+    setOndeFiltro('');
+    setPeriodoFiltro('todos');
+    setCategoriaFiltro('');
+    setEstadoFiltro('');
+    setPlataformaFiltro(plataforma);
+    setLimiteCards(18);
+    scrollToCalendario();
   }
 
   return (
@@ -703,8 +717,11 @@ export default function HomePage() {
         </div>
       </main>
 
-      {/* 03 · O FIM DA BUSCA FRAGMENTADA (COMO FUNCIONA + ARTE À DIREITA) */}
-      <ComoFuncionaSection />
+      {/* 03 · O FIM DA BUSCA FRAGMENTADA + DIRETÓRIO DAS 17 PLATAFORMAS */}
+      <ComoFuncionaSection
+        contagemPorPlataforma={metricas.porPlataforma}
+        onFiltrarPlataforma={filtrarPlataformaPeloDiretorio}
+      />
 
       {/* 04 · RADAR DE ALERTAS PARA ATLETAS (ARTE ATMOSFÉRICA DE FUNDO + FORMULÁRIO) */}
       <RadarAlertasSection />
