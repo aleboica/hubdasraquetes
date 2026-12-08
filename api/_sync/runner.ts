@@ -3,68 +3,78 @@ import {
   registrarSyncLog,
   upsertTorneios,
 } from './db.js';
+import { coletarTorneiosCobrapa } from './sources/cobrapa.js';
 import { coletarTorneiosCsvFeeds } from './sources/csvFeed.js';
+import { coletarTorneiosItfBeachTennis } from './sources/itfBeachTennis.js';
+import { coletarTorneiosRankingBt } from './sources/rankingBt.js';
 import { coletarTorneiosSympla } from './sources/sympla.js';
-import type { SyncRunReport, SyncSourceSummary } from './types.js';
+import { coletarTorneiosTenisIntegrado } from './sources/tenisIntegrado.js';
+import type { SyncRunReport, SyncSourceSummary, TorneioNormalizado } from './types.js';
+
+interface FonteColeta {
+  nome: string;
+  executar: () => Promise<{ itens: TorneioNormalizado[]; detalhes: string }>;
+}
 
 export async function executarSincronizacaoCompleta(): Promise<SyncRunReport> {
   const fontes: SyncSourceSummary[] = [];
   const encerrados = await encerrarTorneiosPassados();
 
-  // 1. Conector Público Sympla
-  try {
-    const sympla = await coletarTorneiosSympla(24);
-    const { inseridos, atualizados } = await upsertTorneios(sympla.itens);
-    const summary: SyncSourceSummary = {
-      fonte: 'Sympla (público)',
-      encontrados: sympla.itens.length,
-      inseridos,
-      atualizados,
-      encerrados,
-      status: 'ok',
-      detalhes: sympla.detalhes,
-    };
-    await registrarSyncLog(summary);
-    fontes.push(summary);
-  } catch (err) {
-    const summary: SyncSourceSummary = {
-      fonte: 'Sympla (público)',
-      encontrados: 0,
-      inseridos: 0,
-      atualizados: 0,
-      encerrados,
-      status: 'erro',
-      detalhes: err instanceof Error ? err.message : 'Erro desconhecido ao coletar Sympla',
-    };
-    await registrarSyncLog(summary);
-    fontes.push(summary);
+  const listaFontes: FonteColeta[] = [
+    {
+      nome: 'Tênis Integrado (CBT / Federações)',
+      executar: () => coletarTorneiosTenisIntegrado(6),
+    },
+    {
+      nome: 'COBRAPA (Padel Brasil)',
+      executar: () => coletarTorneiosCobrapa(12),
+    },
+    {
+      nome: 'ITF Beach Tennis Tour Brasil',
+      executar: () => coletarTorneiosItfBeachTennis(),
+    },
+    {
+      nome: 'Ranking BT (Litoral SP / LetzPlay)',
+      executar: () => coletarTorneiosRankingBt(),
+    },
+    {
+      nome: 'Sympla (público)',
+      executar: () => coletarTorneiosSympla(36),
+    },
+  ];
+
+  if (process.env.SYNC_CSV_URLS && process.env.SYNC_CSV_URLS.trim().length > 0) {
+    listaFontes.push({
+      nome: 'Feeds CSV / Google Sheets',
+      executar: () => coletarTorneiosCsvFeeds(),
+    });
   }
 
-  // 2. Feeds CSV / Google Sheets configurados em SYNC_CSV_URLS (LetzPlay, OTicket Play, SPBT, etc.)
-  if (process.env.SYNC_CSV_URLS && process.env.SYNC_CSV_URLS.trim().length > 0) {
+  for (let idx = 0; idx < listaFontes.length; idx++) {
+    const f = listaFontes[idx];
     try {
-      const csv = await coletarTorneiosCsvFeeds();
-      const { inseridos, atualizados } = await upsertTorneios(csv.itens);
+      const resultado = await f.executar();
+      const { inseridos, atualizados } = await upsertTorneios(resultado.itens);
       const summary: SyncSourceSummary = {
-        fonte: 'Feeds CSV / Google Sheets',
-        encontrados: csv.itens.length,
+        fonte: f.nome,
+        encontrados: resultado.itens.length,
         inseridos,
         atualizados,
-        encerrados: 0,
+        encerrados: idx === 0 ? encerrados : 0,
         status: 'ok',
-        detalhes: csv.detalhes,
+        detalhes: resultado.detalhes,
       };
       await registrarSyncLog(summary);
       fontes.push(summary);
     } catch (err) {
       const summary: SyncSourceSummary = {
-        fonte: 'Feeds CSV / Google Sheets',
+        fonte: f.nome,
         encontrados: 0,
         inseridos: 0,
         atualizados: 0,
-        encerrados: 0,
+        encerrados: idx === 0 ? encerrados : 0,
         status: 'erro',
-        detalhes: err instanceof Error ? err.message : 'Erro desconhecido nos feeds CSV',
+        detalhes: err instanceof Error ? err.message : `Erro ao coletar ${f.nome}`,
       };
       await registrarSyncLog(summary);
       fontes.push(summary);

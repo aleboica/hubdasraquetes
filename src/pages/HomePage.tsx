@@ -79,6 +79,7 @@ export default function HomePage() {
   const [estadoFiltro, setEstadoFiltro] = useState('');
   const [plataformaFiltro, setPlataformaFiltro] = useState('');
   const [visualizacao, setVisualizacao] = useState<'grid' | 'calendario'>('grid');
+  const [limiteCards, setLimiteCards] = useState(18);
 
   const fetchTorneios = useCallback(async () => {
     setLoading(true);
@@ -213,6 +214,7 @@ export default function HomePage() {
     setCategoriaFiltro('');
     setEstadoFiltro('');
     setPlataformaFiltro('');
+    setLimiteCards(18);
     if (searchParams.toString()) {
       setSearchParams({});
     }
@@ -661,14 +663,36 @@ export default function HomePage() {
               </div>
             </div>
           ) : visualizacao === 'grid' ? (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
-              {torneiosFiltrados.map((torneio) => (
-                <TorneioCard
-                  key={torneio.id}
-                  torneio={torneio}
-                  onQuickView={(t) => setTorneioAtivo(t)}
-                />
-              ))}
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
+                {torneiosFiltrados.slice(0, limiteCards).map((torneio) => (
+                  <TorneioCard
+                    key={torneio.id}
+                    torneio={torneio}
+                    onQuickView={(t) => setTorneioAtivo(t)}
+                  />
+                ))}
+              </div>
+
+              {torneiosFiltrados.length > limiteCards && (
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                  <Button
+                    type="button"
+                    variant="lime"
+                    onClick={() => setLimiteCards((prev) => prev + 18)}
+                    className="h-11 rounded-full bg-[#A3E635] px-7 font-bold text-[#0A0A0A] hover:bg-[#84CC16]"
+                  >
+                    Carregar mais torneios ({torneiosFiltrados.length - limiteCards} restantes)
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => setLimiteCards(torneiosFiltrados.length)}
+                    className="inline-flex h-11 items-center rounded-full border border-white/15 bg-[#18181B] px-5 text-xs font-semibold text-[#D4D4D8] transition-colors hover:border-white/30 hover:text-[#F8F7F4] cursor-pointer"
+                  >
+                    Ver todos ({torneiosFiltrados.length})
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <CalendarioMensal

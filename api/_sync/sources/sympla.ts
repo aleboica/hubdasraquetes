@@ -16,10 +16,17 @@ import type { TorneioNormalizado } from '../types.js';
 
 const SYMPLA_QUERIES = [
   'beach+tennis',
+  'beachtennis',
   'torneio+beach+tennis',
+  'copa+beach+tennis',
+  'etapa+beach+tennis',
+  'padel',
   'torneio+padel',
+  'open+padel',
   'pickleball',
   'torneio+de+tenis',
+  'open+tenis',
+  'campeonato+tenis',
 ];
 
 const USER_AGENT = 'Mozilla/5.0 (compatible; HubDasRaquetesBot/1.0; +https://github.com/aleboica/hubdasraquetes)';
