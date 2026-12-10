@@ -30,6 +30,38 @@ export async function upsertTorneios(itens: TorneioNormalizado[]): Promise<{
   let atualizados = 0;
 
   for (const t of itens) {
+    // Evita duplicidade caso o mesmo link oficial já exista sob outra external_key (ex.: Ranking BT x LetzPlay)
+    const existentePorLink = await sql`
+      SELECT id, external_key
+      FROM torneios
+      WHERE LOWER(RTRIM(link_inscricao, '/')) = LOWER(RTRIM(${t.link_inscricao}, '/'))
+        AND external_key IS DISTINCT FROM ${t.external_key}
+      LIMIT 1
+    `;
+
+    if (existentePorLink.length > 0) {
+      const existingId = (existentePorLink[0] as { id: string }).id;
+      await sql`
+        UPDATE torneios
+        SET
+          titulo = COALESCE(NULLIF(BTRIM(${t.titulo}), ''), titulo),
+          esporte = COALESCE(NULLIF(BTRIM(esporte), ''), ${t.esporte}),
+          data_inicio = COALESCE(${t.data_inicio}::date, data_inicio),
+          data_fim = COALESCE(${t.data_fim}::date, data_fim),
+          prazo_inscricao = COALESCE(${t.prazo_inscricao}::date, prazo_inscricao),
+          cidade = CASE WHEN NULLIF(BTRIM(${t.cidade}), '') IS NOT NULL AND ${t.cidade} <> 'A confirmar' THEN ${t.cidade} ELSE cidade END,
+          estado = CASE WHEN NULLIF(BTRIM(${t.estado}), '') IS NOT NULL AND ${t.estado} <> 'BR' THEN ${t.estado} ELSE estado END,
+          valor_inscricao = COALESCE(${t.valor_inscricao}, valor_inscricao),
+          premiacao = COALESCE(${t.premiacao}, premiacao),
+          descricao = COALESCE(${t.descricao}, descricao),
+          imagem_url = COALESCE(${t.imagem_url}, imagem_url),
+          ultima_sincronizacao = now()
+        WHERE id = ${existingId}
+      `;
+      atualizados += 1;
+      continue;
+    }
+
     const rows = await sql`
       INSERT INTO torneios (
         external_key,
@@ -76,7 +108,7 @@ export async function upsertTorneios(itens: TorneioNormalizado[]): Promise<{
       )
       ON CONFLICT (external_key) DO UPDATE SET
         titulo = EXCLUDED.titulo,
-        esporte = EXCLUDED.esporte,
+        esporte = COALESCE(NULLIF(torneios.esporte, ''), EXCLUDED.esporte),
         data_inicio = EXCLUDED.data_inicio,
         data_fim = EXCLUDED.data_fim,
         prazo_inscricao = COALESCE(EXCLUDED.prazo_inscricao, torneios.prazo_inscricao),
@@ -105,16 +137,24 @@ export async function upsertTorneios(itens: TorneioNormalizado[]): Promise<{
   return { inseridos, atualizados };
 }
 
-export async function encerrarTorneiosPassados(): Promise<number> {
+export async function limparTorneiosAntigos(): Promise<number> {
   const sql = getSql();
-  const rows = await sql`
-    UPDATE torneios
-    SET status = 'encerrado', ultima_sincronizacao = now()
-    WHERE status = 'publicado'
-      AND COALESCE(data_fim, data_inicio) < CURRENT_DATE
-    RETURNING id
-  `;
-  return rows.length;
+  try {
+    const rows = await sql`SELECT public.limpar_torneios_antigos() AS deletados`;
+    return Number((rows[0] as { deletados?: number } | undefined)?.deletados ?? 0);
+  } catch {
+    // Fallback direto caso o ambiente/branch ainda não tenha a função SQL criada
+    const rows = await sql`
+      DELETE FROM torneios
+      WHERE COALESCE(data_fim, data_inicio) < CURRENT_DATE
+      RETURNING id
+    `;
+    return rows.length;
+  }
+}
+
+export async function encerrarTorneiosPassados(): Promise<number> {
+  return limparTorneiosAntigos();
 }
 
 export async function registrarSyncLog(summary: SyncSourceSummary): Promise<void> {
@@ -196,7 +236,10 @@ function isHostPublicoSeguro(hostname: string): boolean {
   return h.includes('.');
 }
 
-export async function previewTournamentUrl(rawUrl: string) {
+export async function previewTournamentUrl(
+  rawUrl: string,
+  fetchImpl: typeof fetch = fetch
+) {
   const safeUrl = normalizarUrlSegura(rawUrl);
   if (!safeUrl) {
     throw new Error('URL inválida. Informe um link completo começando com https://');
@@ -212,7 +255,7 @@ export async function previewTournamentUrl(rawUrl: string) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 9000);
   try {
-    const res = await fetch(safeUrl, {
+    const res = await fetchImpl(safeUrl, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (compatible; HubDasRaquetesBot/1.0)',
         Accept: 'text/html,application/xhtml+xml',
@@ -223,7 +266,9 @@ export async function previewTournamentUrl(rawUrl: string) {
     if (!res.ok) {
       return {
         leitura_automatica: false,
-        aviso: `A plataforma ${plataforma} não permitiu leitura automática (HTTP ${res.status}). Plataforma detectada automaticamente — preencha os campos abaixo para publicar.`,
+        esporte_identificado: false,
+        esporte: null,
+        aviso: `A plataforma ${plataforma} não permitiu leitura automática (HTTP ${res.status}). Plataforma detectada automaticamente — selecione o esporte (Tênis, Beach Tennis ou Pickleball) e preencha os campos abaixo para publicar.`,
         plataforma_origem: plataforma,
         link_inscricao: safeUrl,
       };
@@ -237,6 +282,7 @@ export async function previewTournamentUrl(rawUrl: string) {
       if (symplaItem) {
         return {
           leitura_automatica: true,
+          esporte_identificado: true,
           aviso: 'Dados completos extraídos automaticamente da página pública da Sympla.',
           ...symplaItem,
         };
@@ -256,13 +302,22 @@ export async function previewTournamentUrl(rawUrl: string) {
     const imagem = normalizarUrlSegura(meta('og:image') || meta('twitter:image'));
 
     const textoBase = `${titulo} ${descricao}`;
-    const esporte = classificarEsporte(titulo, descricao) ?? 'Beach Tennis';
+    const esporte = classificarEsporte(titulo, descricao);
+    const esporteIdentificado = esporte !== null;
+
+    let aviso: string;
+    if (titulo && esporteIdentificado) {
+      aviso = `Metadados públicos lidos de ${plataforma}. Revise data, cidade e categorias antes de salvar.`;
+    } else if (titulo) {
+      aviso = `Metadados públicos lidos de ${plataforma}, mas a modalidade não foi identificada automaticamente. Selecione o esporte (Tênis, Beach Tennis ou Pickleball) antes de salvar.`;
+    } else {
+      aviso = `Página carregada sem metadados públicos estruturados. Selecione o esporte (Tênis, Beach Tennis ou Pickleball) e complete os dados abaixo.`;
+    }
 
     return {
       leitura_automatica: Boolean(titulo),
-      aviso: titulo
-        ? `Metadados públicos lidos de ${plataforma}. Revise data, cidade e categorias antes de salvar.`
-        : `Página carregada sem metadados públicos estruturados. Complete os dados abaixo.`,
+      esporte_identificado: esporteIdentificado,
+      aviso,
       titulo,
       esporte,
       plataforma_origem: plataforma,
@@ -271,12 +326,14 @@ export async function previewTournamentUrl(rawUrl: string) {
       imagem_url: imagem,
       valor_inscricao: extrairValorInscricao(textoBase),
       categorias: extrairCategorias(textoBase),
-      modalidades: extrairModalidades(textoBase),
+      modalidades: extrairModalidades(textoBase, esporte),
     };
   } catch {
     return {
       leitura_automatica: false,
-      aviso: `Não foi possível ler automaticamente ${plataforma}. A plataforma foi detectada pela URL — basta completar os dados abaixo.`,
+      esporte_identificado: false,
+      esporte: null,
+      aviso: `Não foi possível ler automaticamente ${plataforma}. A plataforma foi detectada pela URL — selecione o esporte (Tênis, Beach Tennis ou Pickleball) e complete os dados abaixo.`,
       plataforma_origem: plataforma,
       link_inscricao: safeUrl,
     };

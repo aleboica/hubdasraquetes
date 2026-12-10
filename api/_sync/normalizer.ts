@@ -1,4 +1,4 @@
-import type { EsporteSync, TorneioNormalizado } from './types.js';
+import type { EsporteSync, StatusTorneioSync, TorneioNormalizado } from './types.js';
 
 const UFS_VALIDAS = new Set([
   'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS',
@@ -94,34 +94,75 @@ export function normalizarUrlSegura(raw: string | null | undefined): string | nu
 }
 
 export function detectarPlataforma(url: string): string {
-  const lower = url.toLowerCase();
-  if (lower.includes('letzplay')) return 'LetzPlay';
-  if (lower.includes('oticketplay') || lower.includes('oticket')) return 'OTicket Play';
-  if (lower.includes('spbttour') || lower.includes('spbt')) return 'SPBT Tour';
-  if (lower.includes('caasp')) return 'CAASP';
-  if (lower.includes('totaltickets')) return 'Total Tickets';
-  if (lower.includes('torneiosja')) return 'Torneios Já';
-  if (lower.includes('rankingbt')) return 'Ranking BT';
-  if (lower.includes('boraproplay')) return 'Bora Pro Play';
-  if (lower.includes('tenisintegrado')) return 'Tênis Integrado';
-  if (lower.includes('grippo')) return 'Grippo';
-  if (lower.includes('rankedin')) return 'RankedIn';
-  if (lower.includes('sympla')) return 'Sympla';
-  if (lower.includes('ticketsports')) return 'Ticket Sports';
-  if (lower.includes('tournify')) return 'Tournify';
-  if (lower.includes('cbt-tenis') || lower.includes('cbtenis')) return 'CBT';
+  let host = '';
+  try {
+    host = new URL(url.trim()).hostname.replace(/^www\./, '').toLowerCase();
+  } catch {
+    host = url.toLowerCase();
+  }
+  if (host === 'letzplay.me' || host.endsWith('.letzplay.me') || host.includes('letzplay.')) {
+    return 'LetzPlay';
+  }
+  if (host.includes('oticketplay') || host.includes('oticket')) return 'OTicket Play';
+  if (host.includes('spbttour') || host.includes('spbt')) return 'SPBT Tour';
+  if (host.includes('caasp')) return 'CAASP';
+  if (host.includes('totalticket')) return 'Total Tickets';
+  if (host.includes('torneiosja') || host.includes('torneioja')) return 'Torneios Já';
+  if (host.includes('rankingbt')) return 'Ranking BT';
+  if (host.includes('boraproplay')) return 'Bora Pro Play';
+  if (host.includes('tenisintegrado')) return 'Tênis Integrado';
+  if (host.includes('pickleballintegrado')) return 'Pickleball Integrado';
+  if (host.includes('cobrapa')) return 'COBRAPA';
+  if (host.includes('grippo')) return 'Grippo';
+  if (host.includes('rankedin')) return 'RankedIn';
+  if (host.includes('sympla')) return 'Sympla';
+  if (host.includes('ticketsports')) return 'Ticket Sports';
+  if (host.includes('tournify')) return 'Tournify';
+  if (host.includes('cbt-tenis') || host.includes('cbtenis')) return 'CBT';
   return 'Site Oficial';
+}
+
+export function normalizarEsporteExplicito(raw: string | null | undefined): EsporteSync | null {
+  if (!raw) return null;
+  const norm = normalizarTextoComparacao(raw).trim();
+  if (!norm) return null;
+  if (norm.includes('tenis de mesa') || norm.includes('ping pong') || norm.includes('ping-pong')) {
+    return null;
+  }
+  if (
+    norm === 'beach tennis' ||
+    norm === 'beach tenis' ||
+    norm === 'beachtennis' ||
+    norm === 'bt' ||
+    norm.includes('beach tennis') ||
+    norm.includes('beach tenis') ||
+    norm.includes('beachtennis')
+  ) {
+    return 'Beach Tennis';
+  }
+  if (norm.includes('pickleball') || norm.includes('pickle ball')) {
+    return 'Pickleball';
+  }
+  if (norm === 'padel' || /\bpadel\b/.test(norm)) {
+    return 'Padel';
+  }
+  if (norm === 'tenis' || norm === 'tennis' || /\btenis\b/.test(norm) || /\btennis\b/.test(norm)) {
+    return 'Tênis';
+  }
+  return null;
 }
 
 export function classificarEsporte(titulo: string, descricao = ''): EsporteSync | null {
   const normTitulo = normalizarTextoComparacao(titulo);
-  const normTudo = normalizarTextoComparacao(`${titulo} ${descricao}`);
+  const normDesc = normalizarTextoComparacao(descricao);
+  const normTudo = `${normTitulo} ${normDesc}`.trim();
 
   for (const termoExcluido of PALAVRAS_EXCLUIR) {
     const normExcluido = normalizarTextoComparacao(termoExcluido);
     if (normTitulo.includes(normExcluido)) return null;
   }
 
+  // 1. Prioridade máxima: modalidade explícita no título
   if (
     normTitulo.includes('beach tennis') ||
     normTitulo.includes('beach tenis') ||
@@ -135,19 +176,43 @@ export function classificarEsporte(titulo: string, descricao = ''): EsporteSync 
     return 'Pickleball';
   }
 
-  if (normTitulo.includes('padel') || normTitulo.includes('pádel')) {
+  if (/\bpadel\b/.test(normTitulo)) {
+    return 'Padel';
+  }
+
+  if (/\btenis\b/.test(normTitulo) || /\btennis\b/.test(normTitulo)) {
+    if (normTudo.includes('tenis de mesa')) return null;
+    return 'Tênis';
+  }
+
+  // 2. Secundário: modalidade inequívoca na descrição (sem fallback automático)
+  if (!normDesc) return null;
+
+  if (
+    normDesc.includes('beach tennis') ||
+    normDesc.includes('beach tenis') ||
+    normDesc.includes('beachtennis')
+  ) {
+    return 'Beach Tennis';
+  }
+
+  if (normDesc.includes('pickleball') || normDesc.includes('pickle ball')) {
+    return 'Pickleball';
+  }
+
+  if (/\bpadel\b/.test(normDesc)) {
     return 'Padel';
   }
 
   if (
-    /\btenis\b/.test(normTitulo) ||
-    /\btennis\b/.test(normTitulo) ||
-    (normTudo.includes('beach tennis') && PALAVRAS_TORNEIO.some((p) => normTitulo.includes(p)))
+    !normTudo.includes('tenis de mesa') &&
+    (/\b(?:torneio|campeonato|etapa|copa|circuito|open|aberto|ranking|liga|quadra|quadras|clube|federacao|cbt|itf)\s+(?:de\s+)?(?:tenis|tennis)\b/.test(
+      normDesc
+    ) ||
+      /\b(?:tenis|tennis)\s+(?:de\s+campo|clube|club|simples|duplas|masculino|feminino|infantojuvenil|juvenil|senior|classes|open|pro)\b/.test(
+        normDesc
+      ))
   ) {
-    if (normTudo.includes('beach tennis') || normTudo.includes('beach tenis')) {
-      return 'Beach Tennis';
-    }
-    if (normTudo.includes('tenis de mesa')) return null;
     return 'Tênis';
   }
 
@@ -159,9 +224,54 @@ export function pareceTorneioEsportivo(titulo: string, descricao = ''): boolean 
   return PALAVRAS_TORNEIO.some((p) => norm.includes(p));
 }
 
-export function normalizarUF(raw: string | null | undefined): string {
-  if (!raw) return 'SP';
+export function normalizarStatusTorneio(
+  raw: string | null | undefined
+): StatusTorneioSync | null {
+  if (!raw) return null;
+  const norm = normalizarTextoComparacao(raw).trim();
+  if (!norm) return null;
+
+  if (
+    norm === 'publicado' ||
+    norm === 'ativo' ||
+    norm === 'aberto' ||
+    norm === 'abertas' ||
+    norm === 'confirmado' ||
+    norm.includes('inscricoes abertas') ||
+    norm.includes('inscricao aberta')
+  ) {
+    return 'publicado';
+  }
+  if (norm === 'rascunho' || norm === 'pendente' || norm === 'em breve' || norm === 'breve') {
+    return 'rascunho';
+  }
+  if (
+    norm === 'encerrado' ||
+    norm === 'encerrada' ||
+    norm === 'encerradas' ||
+    norm === 'finalizado' ||
+    norm === 'finalizada' ||
+    norm === 'fechado' ||
+    norm === 'concluido'
+  ) {
+    return 'encerrado';
+  }
+  if (
+    norm === 'cancelado' ||
+    norm === 'cancelada' ||
+    norm === 'inativo' ||
+    norm === 'adiado' ||
+    norm === 'suspenso'
+  ) {
+    return 'cancelado';
+  }
+  return null;
+}
+
+export function normalizarUFEstrita(raw: string | null | undefined): string | null {
+  if (!raw) return null;
   const clean = raw.trim().toUpperCase();
+  if (!clean) return null;
   if (UFS_VALIDAS.has(clean)) return clean;
 
   const mapaEstados: Record<string, string> = {
@@ -195,7 +305,11 @@ export function normalizarUF(raw: string | null | undefined): string {
   };
 
   const norm = normalizarTextoComparacao(raw).toUpperCase();
-  return mapaEstados[norm] ?? 'SP';
+  return mapaEstados[norm] ?? null;
+}
+
+export function normalizarUF(raw: string | null | undefined): string {
+  return normalizarUFEstrita(raw) ?? 'SP';
 }
 
 export function normalizarDataISO(raw: string | null | undefined): string | null {
@@ -242,7 +356,7 @@ export function extrairCategorias(texto: string): string[] {
   return cats.length > 0 ? Array.from(new Set(cats)) : ['Iniciante', 'C', 'B', 'Open'];
 }
 
-export function extrairModalidades(texto: string): string[] {
+export function extrairModalidades(texto: string, esporte?: EsporteSync | null): string[] {
   const norm = normalizarTextoComparacao(texto);
   const mods: string[] = [];
   if (norm.includes('masculin')) mods.push('Masculino');
@@ -250,7 +364,11 @@ export function extrairModalidades(texto: string): string[] {
   if (norm.includes('mist')) mods.push('Mista');
   if (norm.includes('simples')) mods.push('Simples');
   if (norm.includes('dupla')) mods.push('Duplas');
-  return mods.length > 0 ? Array.from(new Set(mods)) : ['Duplas Masculina', 'Duplas Feminina', 'Duplas Mista'];
+  if (mods.length > 0) return Array.from(new Set(mods));
+  if (esporte === 'Tênis') {
+    return ['Simples Masculino', 'Simples Feminino', 'Duplas'];
+  }
+  return ['Duplas Masculina', 'Duplas Feminina', 'Duplas Mista'];
 }
 
 export function extrairValorInscricao(texto: string): string | null {
@@ -329,65 +447,275 @@ export function parseCsvRows(csvText: string): Record<string, string>[] {
   });
 }
 
-export function normalizarLinhaCsv(
+export interface OpcoesNormalizacaoCsv {
+  /** Quando true, exige a coluna esporte preenchida explicitamente (sem inferência pelo título) */
+  exigirEsporteExplicito?: boolean;
+  /** Quando true, exige a coluna cidade preenchida (sem fallback para São Paulo) */
+  exigirCidade?: boolean;
+  /** Quando true, gera external_key estável pela URL canônica (evita duplicatas ao alterar datas) */
+  chavePorUrl?: boolean;
+}
+
+export type ResultadoNormalizacaoCsv =
+  | { ok: true; torneio: TorneioNormalizado }
+  | { ok: false; motivo: string };
+
+export function resolverEsporteLinhaCsv(
   raw: Record<string, string>,
-  fonte = 'csv'
-): TorneioNormalizado | null {
-  const titulo = raw.titulo || raw.nome || raw.torneio || raw.evento || '';
-  const linkRaw = raw.link_inscricao || raw.link || raw.url || raw.inscricao || '';
+  exigirEsporteExplicito = false
+): EsporteSync | null {
+  const esporteRaw = (raw.esporte || raw.modalidade || '').trim();
+  if (esporteRaw) {
+    return normalizarEsporteExplicito(esporteRaw);
+  }
+  if (exigirEsporteExplicito) {
+    return null;
+  }
+  const titulo =
+    raw.nome_torneio || raw.titulo || raw.nome || raw.torneio || raw.evento || '';
+  return classificarEsporte(titulo, raw.descricao || '');
+}
+
+export function gerarChaveExternaUrl(fonte: string, linkSeguro: string): string {
+  const letzTourney = linkSeguro.match(
+    /^https?:\/\/(?:[^/]+\.)?letzplay\.me\/[^/]+\/tourneys\/(\d+)/i
+  );
+  if (letzTourney) {
+    return gerarExternalKey(fonte, `letzplay-tourney-${letzTourney[1]}`);
+  }
+  return gerarExternalKey(fonte, linkSeguro);
+}
+
+export function normalizarLinhaCsvDetalhada(
+  raw: Record<string, string>,
+  fonte = 'csv',
+  opcoes: OpcoesNormalizacaoCsv = {}
+): ResultadoNormalizacaoCsv {
+  const titulo = (
+    raw.nome_torneio ||
+    raw.titulo ||
+    raw.nome ||
+    raw.torneio ||
+    raw.evento ||
+    ''
+  ).trim();
+  const linkRaw = (
+    raw.url_torneio ||
+    raw.link_inscricao ||
+    raw.link ||
+    raw.url ||
+    raw.inscricao ||
+    ''
+  ).trim();
   const linkSeguro = normalizarUrlSegura(linkRaw);
   const dataInicio = normalizarDataISO(raw.data_inicio || raw.data || raw.inicio);
 
-  if (!titulo || !linkSeguro || !dataInicio) return null;
+  if (!titulo) {
+    return { ok: false, motivo: 'nome_torneio/titulo ausente' };
+  }
+  if (!linkSeguro) {
+    return { ok: false, motivo: 'url_torneio/link_inscricao inválida ou ausente' };
+  }
+  if (!dataInicio) {
+    return { ok: false, motivo: 'data_inicio inválida ou ausente' };
+  }
 
-  const esporteRaw = raw.esporte || '';
-  let esporte: EsporteSync | null = null;
-  const espNorm = normalizarTextoComparacao(esporteRaw);
-  if (espNorm.includes('beach')) esporte = 'Beach Tennis';
-  else if (espNorm.includes('padel')) esporte = 'Padel';
-  else if (espNorm.includes('pickle')) esporte = 'Pickleball';
-  else if (espNorm.includes('tenis') || espNorm.includes('tennis')) esporte = 'Tênis';
-  else esporte = classificarEsporte(titulo, raw.descricao || '') ?? 'Beach Tennis';
+  const esporte = resolverEsporteLinhaCsv(raw, Boolean(opcoes.exigirEsporteExplicito));
+  if (!esporte) {
+    return {
+      ok: false,
+      motivo: 'esporte obrigatório ausente ou não reconhecido (use Tênis ou Beach Tennis)',
+    };
+  }
 
-  const dataFim = normalizarDataISO(raw.data_fim || raw.fim) ?? dataInicio;
+  const cidadeInformada = (raw.cidade || '').trim();
+  if (opcoes.exigirCidade && !cidadeInformada) {
+    return { ok: false, motivo: 'cidade obrigatória ausente' };
+  }
+  const cidade = cidadeInformada || 'São Paulo';
+
+  const estadoStr = (raw.estado || raw.uf || '').trim();
+  const estadoNormalizado = normalizarUFEstrita(estadoStr);
+  const estado = estadoNormalizado ?? 'SP';
+
+  const dataFimInformada = normalizarDataISO(raw.data_fim || raw.fim);
+  const dataFim = dataFimInformada ?? (opcoes.chavePorUrl ? null : dataInicio);
   const prazo = normalizarDataISO(raw.prazo_inscricao || raw.prazo);
-  const cidade = raw.cidade || 'São Paulo';
-  const estado = normalizarUF(raw.estado || raw.uf || 'SP');
-  const localNome = raw.local_nome || raw.local || raw.arena || raw.clube || `${cidade} - ${estado}`;
-  const plataforma = raw.plataforma_origem || raw.plataforma || detectarPlataforma(linkSeguro);
 
-  const categorias = raw.categorias
+  const localInformado = (
+    raw.local_nome ||
+    raw.local ||
+    raw.arena ||
+    raw.clube ||
+    raw.organizador ||
+    ''
+  ).trim();
+  const localNome = localInformado || `${cidade} - ${estado}`;
+
+  const plataformaDetectada = detectarPlataforma(linkSeguro);
+  const plataformaRaw = (raw.plataforma_origem || raw.plataforma || '').trim();
+  // Regra 3: se a URL pertence à LetzPlay, plataforma_origem deve ser sempre LetzPlay
+  const plataforma =
+    plataformaDetectada === 'LetzPlay'
+      ? 'LetzPlay'
+      : plataformaRaw || plataformaDetectada;
+
+  const statusRaw = (raw.status || '').trim();
+  let statusNormalizado: StatusTorneioSync | null = null;
+  if (statusRaw) {
+    statusNormalizado = normalizarStatusTorneio(statusRaw);
+    if (!statusNormalizado) {
+      return {
+        ok: false,
+        motivo: `status inválido ("${statusRaw}"); use publicado, rascunho, encerrado ou cancelado`,
+      };
+    }
+  }
+
+  const categoriasInformadas = Boolean((raw.categorias || '').trim());
+  const categorias = categoriasInformadas
     ? raw.categorias
         .split(/[|;,]/)
         .map((s) => s.trim())
         .filter(Boolean)
     : extrairCategorias(`${titulo} ${raw.descricao || ''}`);
 
-  const modalidades = raw.modalidades
+  const modalidadesInformadas = Boolean((raw.modalidades || '').trim());
+  const modalidades = modalidadesInformadas
     ? raw.modalidades
         .split(/[|;,]/)
         .map((s) => s.trim())
         .filter(Boolean)
-    : extrairModalidades(`${titulo} ${raw.descricao || ''}`);
+    : extrairModalidades(`${titulo} ${raw.descricao || ''}`, esporte);
+
+  const externalKey = opcoes.chavePorUrl
+    ? gerarChaveExternaUrl(fonte, linkSeguro)
+    : gerarExternalKey(fonte, `${linkSeguro}|${dataInicio}`);
 
   return {
-    external_key: gerarExternalKey(fonte, `${linkSeguro}|${dataInicio}`),
-    titulo: titulo.trim(),
-    esporte,
-    data_inicio: dataInicio,
-    data_fim: dataFim,
-    prazo_inscricao: prazo,
-    cidade: cidade.trim(),
-    estado,
-    local_nome: localNome.trim(),
-    endereco: raw.endereco ? raw.endereco.trim() : null,
-    categorias,
-    modalidades,
-    plataforma_origem: plataforma.trim(),
-    link_inscricao: linkSeguro,
-    valor_inscricao: raw.valor_inscricao || raw.valor || null,
-    premiacao: raw.premiacao || null,
-    descricao: raw.descricao || null,
-    imagem_url: normalizarUrlSegura(raw.imagem_url || raw.imagem),
+    ok: true,
+    torneio: {
+      external_key: externalKey,
+      titulo,
+      esporte,
+      data_inicio: dataInicio,
+      data_fim: dataFim,
+      prazo_inscricao: prazo,
+      cidade,
+      estado,
+      local_nome: localNome,
+      endereco: raw.endereco ? raw.endereco.trim() : null,
+      categorias,
+      modalidades,
+      plataforma_origem: plataforma,
+      link_inscricao: linkSeguro,
+      valor_inscricao: (raw.valor_inscricao || raw.valor || '').trim() || null,
+      premiacao: (raw.premiacao || '').trim() || null,
+      descricao: (raw.descricao || '').trim() || null,
+      imagem_url: normalizarUrlSegura(raw.imagem_url || raw.imagem),
+      status: statusNormalizado,
+      campos_explicitos: {
+        estado: Boolean(estadoNormalizado),
+        local_nome: Boolean(localInformado),
+        categorias: categoriasInformadas,
+        modalidades: modalidadesInformadas,
+        status: Boolean(statusNormalizado),
+      },
+    },
+  };
+}
+
+export function normalizarLinhaCsv(
+  raw: Record<string, string>,
+  fonte = 'csv',
+  opcoes: OpcoesNormalizacaoCsv = {}
+): TorneioNormalizado | null {
+  const res = normalizarLinhaCsvDetalhada(raw, fonte, opcoes);
+  return res.ok ? res.torneio : null;
+}
+
+export type ResultadoPreparacaoManual =
+  | { ok: true; torneio: TorneioNormalizado }
+  | { ok: false; code: 'campos_obrigatorios' | 'esporte_obrigatorio'; error: string };
+
+export function prepararTorneioManual(t: Record<string, unknown>): ResultadoPreparacaoManual {
+  const titulo = String(t.titulo ?? '').trim();
+  const linkSeguro = normalizarUrlSegura(String(t.link_inscricao ?? ''));
+  const dataInicio = normalizarDataISO(String(t.data_inicio ?? ''));
+
+  if (!titulo || !linkSeguro || !dataInicio) {
+    return {
+      ok: false,
+      code: 'campos_obrigatorios',
+      error: 'Preencha pelo menos título, link válido (https://) e data de início.',
+    };
+  }
+
+  const esporteInput = typeof t.esporte === 'string' ? t.esporte.trim() : '';
+  const esporte = normalizarEsporteExplicito(esporteInput);
+
+  if (!esporte) {
+    return {
+      ok: false,
+      code: 'esporte_obrigatorio',
+      error:
+        'Selecione a modalidade do torneio (Tênis, Beach Tennis ou Pickleball). O sistema não assume Beach Tennis automaticamente.',
+    };
+  }
+
+  const dataFim = normalizarDataISO(String(t.data_fim ?? '')) ?? dataInicio;
+  const prazo = normalizarDataISO(String(t.prazo_inscricao ?? ''));
+  const cidade = String(t.cidade ?? 'São Paulo').trim() || 'São Paulo';
+  const estado = normalizarUF(String(t.estado ?? 'SP'));
+  const localNome = String(t.local_nome ?? '').trim() || `${cidade} - ${estado}`;
+  const plataforma =
+    String(t.plataforma_origem ?? '').trim() || detectarPlataforma(linkSeguro);
+
+  const categorias = Array.isArray(t.categorias)
+    ? t.categorias.map((c) => String(c).trim()).filter(Boolean)
+    : String(t.categorias ?? '')
+        .split(/[,|;]/)
+        .map((c) => c.trim())
+        .filter(Boolean);
+
+  const modalidadesPadrao =
+    esporte === 'Tênis'
+      ? ['Simples Masculino', 'Simples Feminino', 'Duplas']
+      : ['Duplas Masculina', 'Duplas Feminina', 'Duplas Mista'];
+
+  const modalidades = Array.isArray(t.modalidades)
+    ? t.modalidades.map((m) => String(m).trim()).filter(Boolean)
+    : modalidadesPadrao;
+
+  const explicitKey = typeof t.external_key === 'string' ? t.external_key.trim().toLowerCase() : '';
+  const letzIdMatch = linkSeguro.match(/letzplay\.me\/[^/]+\/(?:tourneys|tournaments)\/(\d+)/i);
+  const externalKey = /^letzplay:[a-z0-9_-]+$/i.test(explicitKey)
+    ? explicitKey
+    : letzIdMatch
+      ? gerarExternalKey('letzplay', letzIdMatch[1])
+      : gerarExternalKey('manual', `${linkSeguro}|${dataInicio}`);
+
+  return {
+    ok: true,
+    torneio: {
+      external_key: externalKey,
+      titulo,
+      esporte,
+      data_inicio: dataInicio,
+      data_fim: dataFim,
+      prazo_inscricao: prazo,
+      cidade,
+      estado,
+      local_nome: localNome,
+      endereco: String(t.endereco ?? '').trim() || null,
+      categorias: categorias.length > 0 ? categorias : ['Iniciante', 'C', 'B', 'Open'],
+      modalidades: modalidades.length > 0 ? modalidades : modalidadesPadrao,
+      plataforma_origem: plataforma,
+      link_inscricao: linkSeguro,
+      valor_inscricao: String(t.valor_inscricao ?? '').trim() || null,
+      premiacao: String(t.premiacao ?? '').trim() || null,
+      descricao: String(t.descricao ?? '').trim() || null,
+      imagem_url: normalizarUrlSegura(String(t.imagem_url ?? '')),
+    },
   };
 }

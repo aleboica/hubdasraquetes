@@ -6,6 +6,7 @@ import HomePage from '@/pages/HomePage';
 
 const TorneioDetailPage = lazy(() => import('@/pages/TorneioDetailPage'));
 const SincronizarPage = lazy(() => import('@/pages/SincronizarPage'));
+const ColetorLetzPlayPage = lazy(() => import('@/pages/ColetorLetzPlayPage'));
 
 function PageLoader() {
   return (
@@ -24,6 +25,7 @@ export default function App() {
             <Route path="/" element={<HomePage />} />
             <Route path="/torneio/:id" element={<TorneioDetailPage />} />
             <Route path="/sincronizar" element={<SincronizarPage />} />
+            <Route path="/coletor-letzplay" element={<ColetorLetzPlayPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>

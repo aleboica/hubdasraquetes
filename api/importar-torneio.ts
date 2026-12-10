@@ -1,28 +1,21 @@
 import { timingSafeEqual } from 'node:crypto';
 import {
+  limparTorneiosAntigos,
   listarStatusSync,
   previewTournamentUrl,
   registrarSyncLog,
   upsertTorneios,
 } from './_sync/db.js';
 import {
-  detectarPlataforma,
-  gerarExternalKey,
   normalizarDataISO,
   normalizarLinhaCsv,
-  normalizarUF,
   normalizarUrlSegura,
   parseCsvRows,
+  prepararTorneioManual,
+  resolverEsporteLinhaCsv,
 } from './_sync/normalizer.js';
 import { executarSincronizacaoCompleta } from './_sync/runner.js';
-import type { EsporteSync, TorneioNormalizado } from './_sync/types.js';
-
-const ESPORTES_VALIDOS = new Set<EsporteSync>([
-  'Beach Tennis',
-  'Tênis',
-  'Padel',
-  'Pickleball',
-]);
+import type { TorneioNormalizado } from './_sync/types.js';
 
 function tokensIguais(a: string, b: string): boolean {
   const bufA = Buffer.from(a);
@@ -88,72 +81,93 @@ export async function POST(request: Request): Promise<Response> {
 
     if (action === 'upsert_one') {
       const t = (body.torneio ?? {}) as Record<string, unknown>;
-      const titulo = String(t.titulo ?? '').trim();
-      const linkSeguro = normalizarUrlSegura(String(t.link_inscricao ?? ''));
-      const dataInicio = normalizarDataISO(String(t.data_inicio ?? ''));
-      const esporteRaw = String(t.esporte ?? 'Beach Tennis') as EsporteSync;
-      const esporte: EsporteSync = ESPORTES_VALIDOS.has(esporteRaw) ? esporteRaw : 'Beach Tennis';
+      const preparado = prepararTorneioManual(t);
 
-      if (!titulo || !linkSeguro || !dataInicio) {
+      if (!preparado.ok) {
         return Response.json(
-          { ok: false, error: 'Preencha pelo menos título, link válido (https://) e data de início.' },
+          { ok: false, code: preparado.code, error: preparado.error },
           { status: 400 }
         );
       }
 
-      const dataFim = normalizarDataISO(String(t.data_fim ?? '')) ?? dataInicio;
-      const prazo = normalizarDataISO(String(t.prazo_inscricao ?? ''));
-      const cidade = String(t.cidade ?? 'São Paulo').trim() || 'São Paulo';
-      const estado = normalizarUF(String(t.estado ?? 'SP'));
-      const localNome = String(t.local_nome ?? '').trim() || `${cidade} - ${estado}`;
-      const plataforma =
-        String(t.plataforma_origem ?? '').trim() || detectarPlataforma(linkSeguro);
-
-      const categorias = Array.isArray(t.categorias)
-        ? t.categorias.map((c) => String(c).trim()).filter(Boolean)
-        : String(t.categorias ?? '')
-            .split(/[,|;]/)
-            .map((c) => c.trim())
-            .filter(Boolean);
-
-      const modalidades = Array.isArray(t.modalidades)
-        ? t.modalidades.map((m) => String(m).trim()).filter(Boolean)
-        : ['Duplas Masculina', 'Duplas Feminina', 'Duplas Mista'];
-
-      const normalizado: TorneioNormalizado = {
-        external_key: gerarExternalKey('manual', `${linkSeguro}|${dataInicio}`),
-        titulo,
-        esporte,
-        data_inicio: dataInicio,
-        data_fim: dataFim,
-        prazo_inscricao: prazo,
-        cidade,
-        estado,
-        local_nome: localNome,
-        endereco: String(t.endereco ?? '').trim() || null,
-        categorias: categorias.length > 0 ? categorias : ['Iniciante', 'C', 'B', 'Open'],
-        modalidades: modalidades.length > 0 ? modalidades : ['Duplas Masculina', 'Duplas Feminina', 'Duplas Mista'],
-        plataforma_origem: plataforma,
-        link_inscricao: linkSeguro,
-        valor_inscricao: String(t.valor_inscricao ?? '').trim() || null,
-        premiacao: String(t.premiacao ?? '').trim() || null,
-        descricao: String(t.descricao ?? '').trim() || null,
-        imagem_url: normalizarUrlSegura(String(t.imagem_url ?? '')),
-      };
-
+      const normalizado = preparado.torneio;
       const { inseridos, atualizados } = await upsertTorneios([normalizado]);
       await registrarSyncLog({
-        fonte: `Importação por link (${plataforma})`,
+        fonte: `Importação por link (${normalizado.plataforma_origem})`,
         encontrados: 1,
         inseridos,
         atualizados,
         encerrados: 0,
         status: 'ok',
-        detalhes: titulo,
+        detalhes: `${normalizado.titulo} (${normalizado.esporte})`,
       });
 
       return Response.json(
         { ok: true, inseridos, atualizados, torneio: normalizado },
+        { status: 200 }
+      );
+    }
+
+    if (action === 'upsert_batch') {
+      const lista = Array.isArray(body.torneios) ? body.torneios : [];
+      if (lista.length === 0) {
+        return Response.json(
+          { ok: false, error: 'Nenhum torneio enviado para importação em lote.' },
+          { status: 400 }
+        );
+      }
+
+      const validos: TorneioNormalizado[] = [];
+      const erros: { indice: number; titulo: string; error: string }[] = [];
+
+      for (let i = 0; i < lista.length; i++) {
+        const entry = lista[i];
+        const obj = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
+        const prep = prepararTorneioManual(obj);
+        if (prep.ok) {
+          validos.push(prep.torneio);
+        } else {
+          erros.push({
+            indice: i,
+            titulo: String(obj.titulo ?? `#${i + 1}`),
+            error: prep.error,
+          });
+        }
+      }
+
+      if (validos.length === 0) {
+        return Response.json(
+          {
+            ok: false,
+            error: erros[0]?.error || 'Nenhum torneio válido com data de início e modalidade preenchidas.',
+            erros,
+          },
+          { status: 400 }
+        );
+      }
+
+      const removidosAntigos = await limparTorneiosAntigos();
+      const { inseridos, atualizados } = await upsertTorneios(validos);
+      await registrarSyncLog({
+        fonte: 'LetzPlay (Coletor HTML Local)',
+        encontrados: validos.length,
+        inseridos,
+        atualizados,
+        encerrados: removidosAntigos,
+        status: 'sucesso_ingestao_html_local',
+        detalhes: `${removidosAntigos} antigos deletados; ${validos.length} torneios salvos via /coletor-letzplay (${inseridos} novos, ${atualizados} atualizados${erros.length > 0 ? `, ${erros.length} ignorados` : ''}).`,
+      });
+
+      return Response.json(
+        {
+          ok: true,
+          encontrados: validos.length,
+          inseridos,
+          atualizados,
+          removidos_antigos: removidosAntigos,
+          ignorados: erros.length,
+          erros,
+        },
         { status: 200 }
       );
     }
@@ -163,37 +177,66 @@ export async function POST(request: Request): Promise<Response> {
       const rows = parseCsvRows(csvText);
       const itens: TorneioNormalizado[] = [];
       let ignorados = 0;
+      let ignoradosSemEsporte = 0;
 
       for (const r of rows) {
         const norm = normalizarLinhaCsv(r, 'import-csv');
-        if (norm) itens.push(norm);
-        else ignorados += 1;
+        if (norm) {
+          itens.push(norm);
+        } else {
+          ignorados += 1;
+          const temBasicos = Boolean(
+            (r.titulo || r.nome || r.torneio || r.evento || '').trim() &&
+              normalizarUrlSegura(r.link_inscricao || r.link || r.url || r.inscricao || '') &&
+              normalizarDataISO(r.data_inicio || r.data || r.inicio)
+          );
+          if (temBasicos && !resolverEsporteLinhaCsv(r)) {
+            ignoradosSemEsporte += 1;
+          }
+        }
       }
 
       if (itens.length === 0) {
+        const msg =
+          ignoradosSemEsporte > 0
+            ? 'Nenhuma linha válida encontrada: informe explicitamente a coluna esporte (Tênis, Beach Tennis, Pickleball ou Padel) nas linhas em que a modalidade não aparece no título.'
+            : 'Nenhuma linha válida encontrada. Confira as colunas obrigatórias: titulo, esporte, data_inicio e link_inscricao.';
         return Response.json(
           {
             ok: false,
-            error:
-              'Nenhuma linha válida encontrada. Confira as colunas obrigatórias: titulo, data_inicio, link_inscricao.',
+            error: msg,
+            ignorados,
+            ignorados_sem_esporte: ignoradosSemEsporte,
           },
           { status: 400 }
         );
       }
 
+      const removidosAntigos = await limparTorneiosAntigos();
       const { inseridos, atualizados } = await upsertTorneios(itens);
+      const detalheIgnorados =
+        ignorados > 0
+          ? `; ${ignorados} ignoradas${ignoradosSemEsporte > 0 ? ` (${ignoradosSemEsporte} sem modalidade identificada)` : ' por falta de campos obrigatórios'}`
+          : '';
       await registrarSyncLog({
         fonte: 'Importação em lote (CSV)',
         encontrados: itens.length,
         inseridos,
         atualizados,
-        encerrados: 0,
+        encerrados: removidosAntigos,
         status: ignorados > 0 ? 'parcial' : 'ok',
-        detalhes: `${itens.length} linhas válidas processadas${ignorados > 0 ? `; ${ignorados} ignoradas por falta de campos obrigatórios` : ''}.`,
+        detalhes: `${removidosAntigos} antigos deletados; ${itens.length} linhas válidas processadas${detalheIgnorados}.`,
       });
 
       return Response.json(
-        { ok: true, encontrados: itens.length, inseridos, atualizados, ignorados },
+        {
+          ok: true,
+          encontrados: itens.length,
+          inseridos,
+          atualizados,
+          ignorados,
+          ignorados_sem_esporte: ignoradosSemEsporte,
+        },
         { status: 200 }
       );
     }

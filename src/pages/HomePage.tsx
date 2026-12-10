@@ -9,12 +9,14 @@ import {
   Copy,
   ExternalLink,
   Flame,
+  History,
   LayoutGrid,
   Mail,
   MapPin,
   MessageCircle,
   RotateCcw,
   Search,
+  Sparkles,
   Tag,
   Trophy,
   X,
@@ -41,12 +43,46 @@ import { CalendarioMensal } from '@/components/CalendarioMensal';
 import { ComoFuncionaSection } from '@/components/ComoFuncionaSection';
 import { RadarAlertasSection } from '@/components/RadarAlertasSection';
 import { OrganizadoresSection } from '@/components/OrganizadoresSection';
+import {
+  AssistenteGeminiSection,
+  ConviteIaTorneioPanel,
+} from '@/components/AssistenteGeminiSection';
 import { WhatsAppButton } from '@/components/WhatsAppButton';
 import { Logo } from '@/components/Logo';
 import { Button } from '@/components/ui/button';
 import { cn, sanitizeExternalUrl } from '@/lib/utils';
 
 const CATEGORIAS_BUSCA = ['Iniciante', 'D', 'C', 'B', 'A', 'Open', 'Mista'];
+
+const LUGARES_STORAGE_KEY = 'hub_raquetes_lugares_procurados_v1';
+
+interface LugarProcurado {
+  id: string;
+  label: string;
+  cidade?: string;
+  estado?: string;
+}
+
+function carregarLugaresProcurados(): LugarProcurado[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(LUGARES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is LugarProcurado =>
+          Boolean(item) &&
+          typeof item === 'object' &&
+          typeof (item as LugarProcurado).id === 'string' &&
+          typeof (item as LugarProcurado).label === 'string'
+      )
+      .slice(0, 8);
+  } catch {
+    return [];
+  }
+}
 
 const NOME_ESTADO_POR_UF = new Map(
   ESTADOS_BRASIL.map((e) => [e.uf.toUpperCase(), e.nome])
@@ -76,22 +112,84 @@ export default function HomePage() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Filtros sincronizados entre o Hero e o Calendário
+  const [nomeFiltro, setNomeFiltro] = useState(() => searchParams.get('nome') || '');
   const [esporteFiltro, setEsporteFiltro] = useState<Esporte | 'Todos'>(() => {
     const param = searchParams.get('esporte');
     return ESPORTES.includes(param as Esporte) ? (param as Esporte) : 'Todos';
   });
   const [ondeFiltro, setOndeFiltro] = useState(() => {
     const cidade = searchParams.get('cidade');
-    const estado = searchParams.get('estado');
-    if (cidade && estado) return `${cidade} - ${estado}`;
-    return cidade || estado || searchParams.get('busca') || '';
+    return cidade || searchParams.get('busca') || '';
   });
   const [periodoFiltro, setPeriodoFiltro] = useState<PeriodoFiltro>('todos');
   const [categoriaFiltro, setCategoriaFiltro] = useState('');
-  const [estadoFiltro, setEstadoFiltro] = useState('');
+  const [estadoFiltro, setEstadoFiltro] = useState(() => {
+    const uf = (searchParams.get('estado') || '').trim().toUpperCase();
+    return NOME_ESTADO_POR_UF.has(uf) ? uf : '';
+  });
   const [plataformaFiltro, setPlataformaFiltro] = useState('');
   const [visualizacao, setVisualizacao] = useState<'grid' | 'calendario'>('grid');
   const [limiteCards, setLimiteCards] = useState(18);
+  const [lugaresProcurados, setLugaresProcurados] = useState<LugarProcurado[]>(() =>
+    carregarLugaresProcurados()
+  );
+
+  // Assistente Gemini IA (busca na web quando não encontrar na lupa + extração de texto)
+  const [painelIaAberto, setPainelIaAberto] = useState(false);
+  const [abaIaInicial, setAbaIaInicial] = useState<'buscar' | 'extrair'>('buscar');
+  const [dispararBuscaIaSeq, setDispararBuscaIaSeq] = useState(0);
+
+  const registrarLugarProcurado = useCallback((cidadeRaw: string, estadoRaw: string) => {
+    const cidade = cidadeRaw.trim();
+    const estado = estadoRaw.trim().toUpperCase();
+    if (!cidade && !estado) return;
+
+    const nomeEstado = estado ? NOME_ESTADO_POR_UF.get(estado) ?? estado : '';
+    const label =
+      cidade && estado
+        ? `${cidade} (${estado})`
+        : estado
+          ? `${nomeEstado} (${estado})`
+          : cidade;
+    const id = normalizarBusca(`${cidade}|${estado}`);
+
+    setLugaresProcurados((prev) => {
+      const novo: LugarProcurado = {
+        id,
+        label,
+        ...(cidade ? { cidade } : {}),
+        ...(estado ? { estado } : {}),
+      };
+      const atualizados = [novo, ...prev.filter((item) => item.id !== id)].slice(0, 8);
+      try {
+        window.localStorage.setItem(LUGARES_STORAGE_KEY, JSON.stringify(atualizados));
+      } catch {
+        // ignora erro de quota do localStorage
+      }
+      return atualizados;
+    });
+  }, []);
+
+  function removerLugarProcurado(id: string) {
+    setLugaresProcurados((prev) => {
+      const atualizados = prev.filter((item) => item.id !== id);
+      try {
+        window.localStorage.setItem(LUGARES_STORAGE_KEY, JSON.stringify(atualizados));
+      } catch {
+        // ignora
+      }
+      return atualizados;
+    });
+  }
+
+  function limparHistoricoLugares() {
+    setLugaresProcurados([]);
+    try {
+      window.localStorage.removeItem(LUGARES_STORAGE_KEY);
+    } catch {
+      // ignora
+    }
+  }
 
   const fetchTorneios = useCallback(async () => {
     setLoading(true);
@@ -171,6 +269,7 @@ export default function HomePage() {
   }, [torneios]);
 
   const torneiosFiltrados = useMemo(() => {
+    const termoNome = normalizarBusca(nomeFiltro);
     const termoOnde = normalizarBusca(ondeFiltro);
     const termoNormalizado = termoOnde.replace(/\s*-\s*/g, ' ').replace(/\s+/g, ' ');
 
@@ -179,10 +278,19 @@ export default function HomePage() {
       if (estadoFiltro && t.estado !== estadoFiltro) return false;
       if (plataformaFiltro && t.plataforma_origem !== plataformaFiltro) return false;
 
+      if (termoNome) {
+        const nomeHaystack = normalizarBusca(
+          `${t.titulo} ${t.local_nome} ${t.descricao || ''} ${t.plataforma_origem}`
+        );
+        if (!nomeHaystack.includes(termoNome)) {
+          return false;
+        }
+      }
+
       if (termoOnde) {
         const nomeEstado = NOME_ESTADO_POR_UF.get(t.estado.toUpperCase()) ?? '';
         const haystack = normalizarBusca(
-          `${t.cidade} ${t.estado} ${nomeEstado} ${t.cidade} - ${t.estado} ${nomeEstado} - ${t.estado} ${t.local_nome} ${t.endereco || ''} ${t.titulo} ${t.plataforma_origem}`
+          `${t.cidade} ${t.estado} ${nomeEstado} ${t.cidade} - ${t.estado} ${nomeEstado} - ${t.estado} ${t.local_nome} ${t.endereco || ''}`
         ).replace(/\s*-\s*/g, ' ');
 
         if (!haystack.includes(termoOnde) && !haystack.includes(termoNormalizado)) {
@@ -210,7 +318,7 @@ export default function HomePage() {
 
     if (!termoNormalizado) return filtrados;
 
-    // Prioriza resultados cuja cidade bate exatamente com o termo buscado (ex.: capital primeiro, depois demais cidades do estado)
+    // Prioriza resultados cuja cidade bate exatamente com o termo buscado
     return [...filtrados].sort((a, b) => {
       const aCidade = normalizarBusca(`${a.cidade} ${a.estado}`).includes(termoNormalizado) ? 0 : 1;
       const bCidade = normalizarBusca(`${b.cidade} ${b.estado}`).includes(termoNormalizado) ? 0 : 1;
@@ -219,6 +327,7 @@ export default function HomePage() {
     });
   }, [
     torneios,
+    nomeFiltro,
     esporteFiltro,
     ondeFiltro,
     periodoFiltro,
@@ -228,6 +337,7 @@ export default function HomePage() {
   ]);
 
   const temFiltrosAtivos =
+    Boolean(nomeFiltro.trim()) ||
     esporteFiltro !== 'Todos' ||
     Boolean(ondeFiltro.trim()) ||
     periodoFiltro !== 'todos' ||
@@ -236,6 +346,7 @@ export default function HomePage() {
     Boolean(plataformaFiltro);
 
   function limparFiltros() {
+    setNomeFiltro('');
     setEsporteFiltro('Todos');
     setOndeFiltro('');
     setPeriodoFiltro('todos');
@@ -257,10 +368,32 @@ export default function HomePage() {
 
   function handleSearchSubmit(e: FormEvent) {
     e.preventDefault();
+    registrarLugarProcurado(ondeFiltro, estadoFiltro);
     const target = document.getElementById('resultados-torneios');
     if (target) {
       target.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
+  }
+
+  function handleSelecionarEstado(uf: string) {
+    setEstadoFiltro(uf);
+    if (uf) {
+      registrarLugarProcurado(ondeFiltro, uf);
+    }
+  }
+
+  function aplicarLugarProcurado(lugar: LugarProcurado) {
+    const jaAtivo =
+      normalizarBusca(ondeFiltro) === normalizarBusca(lugar.cidade ?? '') &&
+      estadoFiltro === (lugar.estado ?? '');
+    if (jaAtivo) {
+      setOndeFiltro('');
+      setEstadoFiltro('');
+      return;
+    }
+    setOndeFiltro(lugar.cidade ?? '');
+    setEstadoFiltro(lugar.estado ?? '');
+    setLimiteCards(18);
   }
 
   function filtrarEsportePeloRodape(esp: Esporte) {
@@ -281,6 +414,7 @@ export default function HomePage() {
   }
 
   function filtrarPlataformaPeloDiretorio(plataforma: string) {
+    setNomeFiltro('');
     setEsporteFiltro('Todos');
     setOndeFiltro('');
     setPeriodoFiltro('todos');
@@ -289,6 +423,20 @@ export default function HomePage() {
     setPlataformaFiltro(plataforma);
     setLimiteCards(18);
     scrollToCalendario();
+  }
+
+  function abrirBuscaGeminiIA(dispararImediatamente: boolean, aba: 'buscar' | 'extrair' = 'buscar') {
+    setAbaIaInicial(aba);
+    setPainelIaAberto(true);
+    if (dispararImediatamente && aba === 'buscar') {
+      setDispararBuscaIaSeq((prev) => prev + 1);
+    }
+    window.setTimeout(() => {
+      const el = document.getElementById('radar-gemini-ia');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 60);
   }
 
   return (
@@ -307,19 +455,19 @@ export default function HomePage() {
           {/* Cabeçalho da Seção 02 */}
           <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
             <div>
-              <span className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold tracking-[0.24em] text-[#A3E635] uppercase">
+              <span className="inline-flex items-center gap-2 font-mono text-xs font-semibold tracking-[0.22em] text-[#A3E635] uppercase sm:text-sm">
                 02 · Calendário & Vitrine Interativa
               </span>
               <h2 className="mt-2.5 text-3xl font-bold tracking-[-0.025em] text-[#F8F7F4] sm:text-5xl">
                 Torneios com inscrições abertas
               </h2>
-              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#A1A1AA]">
-                Calendário público atualizado diariamente. Filtre por modalidade, cidade, data ou
-                categoria, chame sua dupla no WhatsApp e acesse a inscrição oficial.
+              <p className="mt-2.5 max-w-2xl text-base leading-relaxed text-[#A1A1AA] sm:text-lg">
+                Calendário público atualizado diariamente. Busque pelo nome do torneio, cidade ou
+                estado, chame sua dupla no WhatsApp e acesse a inscrição oficial.
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2.5">
               {metricas.proximos7 > 0 && (
                 <button
                   type="button"
@@ -327,13 +475,13 @@ export default function HomePage() {
                     setPeriodoFiltro((prev) => (prev === 'proximos_7' ? 'todos' : 'proximos_7'))
                   }
                   className={cn(
-                    'inline-flex h-10 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition-all cursor-pointer',
+                    'inline-flex h-11 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition-all cursor-pointer',
                     periodoFiltro === 'proximos_7'
                       ? 'border-[#A3E635] bg-[#A3E635]/15 text-[#A3E635]'
                       : 'border-white/12 bg-[#18181B] text-[#F8F7F4] hover:border-white/25'
                   )}
                 >
-                  <Flame className="h-3.5 w-3.5 text-[#A3E635]" />
+                  <Flame className="h-4 w-4 text-[#A3E635]" />
                   Próximos 7 dias ({metricas.proximos7})
                 </button>
               )}
@@ -343,26 +491,26 @@ export default function HomePage() {
                   type="button"
                   onClick={() => setVisualizacao('grid')}
                   className={cn(
-                    'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer',
+                    'inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors cursor-pointer',
                     visualizacao === 'grid'
                       ? 'bg-[#A3E635] text-[#0A0A0A]'
                       : 'text-[#A1A1AA] hover:text-[#F8F7F4]'
                   )}
                 >
-                  <LayoutGrid className="h-3.5 w-3.5" />
+                  <LayoutGrid className="h-4 w-4" />
                   Cards
                 </button>
                 <button
                   type="button"
                   onClick={() => setVisualizacao('calendario')}
                   className={cn(
-                    'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer',
+                    'inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors cursor-pointer',
                     visualizacao === 'calendario'
                       ? 'bg-[#A3E635] text-[#0A0A0A]'
                       : 'text-[#A1A1AA] hover:text-[#F8F7F4]'
                   )}
                 >
-                  <CalendarDays className="h-3.5 w-3.5" />
+                  <CalendarDays className="h-4 w-4" />
                   Calendário
                 </button>
               </div>
@@ -370,7 +518,7 @@ export default function HomePage() {
           </div>
 
           {/* 4 Cards Interativos de Modalidade com Contagem Real */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
             {ESPORTES.map((esp) => {
               const active = esporteFiltro === esp;
               const estilo = ESPORTE_ESTILOS[esp];
@@ -381,24 +529,24 @@ export default function HomePage() {
                   type="button"
                   onClick={() => setEsporteFiltro(active ? 'Todos' : esp)}
                   className={cn(
-                    'group flex flex-col items-start justify-between rounded-2xl border p-4 text-left transition-all duration-200 cursor-pointer',
+                    'group flex flex-col items-start justify-between rounded-2xl border p-4 text-left transition-all duration-200 sm:p-5 cursor-pointer',
                     active
                       ? 'border-[#A3E635] bg-[#A3E635]/12'
                       : 'border-white/10 bg-[#18181B] hover:border-white/25'
                   )}
                 >
                   <div className="flex w-full items-center justify-between gap-2">
-                    <span className={cn('h-2 w-2 rounded-full', estilo.dot)} />
+                    <span className={cn('h-2.5 w-2.5 rounded-full', estilo.dot)} />
                     <span
                       className={cn(
-                        'font-mono text-xs font-semibold',
+                        'font-mono text-xs font-semibold sm:text-sm',
                         active ? 'text-[#A3E635]' : 'text-[#A1A1AA]'
                       )}
                     >
                       {loading ? '--' : `${count} ${count === 1 ? 'etapa' : 'etapas'}`}
                     </span>
                   </div>
-                  <span className="mt-3 font-display text-base font-bold tracking-tight text-[#F8F7F4] sm:text-lg">
+                  <span className="mt-3 font-display text-lg font-bold tracking-tight text-[#F8F7F4] sm:text-xl">
                     {esp}
                   </span>
                 </button>
@@ -406,45 +554,51 @@ export default function HomePage() {
             })}
           </div>
 
-          {/* Barra de Busca Editorial */}
+          {/* Barra de Busca Clean & Responsiva (Nome + Cidade + Estado + Refinamentos) */}
           <form
             onSubmit={handleSearchSubmit}
-            className="rounded-2xl border border-white/12 bg-[#18181B] p-3 shadow-2xl shadow-black/40 sm:rounded-3xl lg:p-2.5"
+            className="space-y-3 rounded-2xl border border-white/12 bg-[#18181B] p-4 shadow-2xl shadow-black/40 sm:rounded-3xl sm:p-5"
           >
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-12 lg:items-center lg:gap-0">
-              <div className="relative rounded-xl border border-white/10 bg-[#0A0A0A]/60 px-3.5 py-2.5 transition-colors focus-within:border-[#A3E635]/60 lg:col-span-3 lg:rounded-none lg:rounded-l-2xl lg:border-0 lg:border-r lg:border-white/10 lg:bg-transparent lg:hover:bg-white/[0.03]">
+            {/* Linha 1: Busca principal por Nome, Cidade e Estado */}
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-stretch">
+              <div className="rounded-xl border border-white/12 bg-[#0A0A0A]/80 px-4 py-3 transition-colors focus-within:border-[#A3E635]/70 md:col-span-5">
                 <label
-                  htmlFor="busca-esporte"
-                  className="block font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-[#71717A]"
+                  htmlFor="busca-nome"
+                  className="block font-mono text-xs font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]"
                 >
-                  Esporte
+                  Nome do torneio
                 </label>
-                <div className="relative mt-0.5 flex items-center">
-                  <select
-                    id="busca-esporte"
-                    value={esporteFiltro}
-                    onChange={(e) => setEsporteFiltro(e.target.value as Esporte | 'Todos')}
-                    className="w-full appearance-none bg-transparent pr-6 text-base font-semibold text-[#F8F7F4] focus:outline-none sm:text-sm cursor-pointer [&>option]:bg-[#18181B] [&>option]:text-[#F8F7F4]"
-                  >
-                    <option value="Todos">Todos os esportes</option>
-                    {ESPORTES.map((esp) => (
-                      <option key={esp} value={esp}>
-                        {esp}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-0 h-4 w-4 text-[#A3E635]" />
+                <div className="mt-1 flex items-center gap-2">
+                  <Search className="h-4 w-4 shrink-0 text-[#A3E635]" />
+                  <input
+                    id="busca-nome"
+                    type="text"
+                    value={nomeFiltro}
+                    onChange={(e) => setNomeFiltro(e.target.value)}
+                    placeholder="Buscar por nome, open ou clube..."
+                    className="w-full min-w-0 bg-transparent text-base font-medium text-[#F8F7F4] placeholder:font-normal placeholder:text-white/40 focus:outline-none"
+                  />
+                  {nomeFiltro && (
+                    <button
+                      type="button"
+                      onClick={() => setNomeFiltro('')}
+                      className="rounded p-1 text-white/50 hover:text-white cursor-pointer"
+                      aria-label="Limpar busca por nome"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
                 </div>
               </div>
 
-              <div className="rounded-xl border border-white/10 bg-[#0A0A0A]/60 px-3.5 py-2.5 transition-colors focus-within:border-[#A3E635]/60 lg:col-span-3 lg:rounded-none lg:border-0 lg:border-r lg:border-white/10 lg:bg-transparent lg:hover:bg-white/[0.03]">
+              <div className="rounded-xl border border-white/12 bg-[#0A0A0A]/80 px-4 py-3 transition-colors focus-within:border-[#A3E635]/70 md:col-span-3">
                 <label
                   htmlFor="busca-onde"
-                  className="block font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-[#71717A]"
+                  className="block font-mono text-xs font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]"
                 >
-                  Cidade, Arena ou Site
+                  Cidade
                 </label>
-                <div className="mt-0.5 flex items-center gap-1.5">
+                <div className="mt-1 flex items-center gap-2">
                   <MapPin className="h-4 w-4 shrink-0 text-[#A3E635]" />
                   <input
                     id="busca-onde"
@@ -452,21 +606,20 @@ export default function HomePage() {
                     list="cidades-brasil-list"
                     value={ondeFiltro}
                     onChange={(e) => setOndeFiltro(e.target.value)}
-                    placeholder="São Paulo, Floripa, LetzPlay..."
-                    className="w-full min-w-0 bg-transparent text-base font-semibold text-[#F8F7F4] placeholder:font-normal placeholder:text-white/35 focus:outline-none sm:text-sm"
+                    placeholder="Digite uma cidade..."
+                    className="w-full min-w-0 bg-transparent text-base font-medium text-[#F8F7F4] placeholder:font-normal placeholder:text-white/40 focus:outline-none"
                   />
                   {ondeFiltro && (
                     <button
                       type="button"
                       onClick={() => setOndeFiltro('')}
-                      className="rounded p-0.5 text-white/50 hover:text-white cursor-pointer"
-                      aria-label="Limpar busca"
+                      className="rounded p-1 text-white/50 hover:text-white cursor-pointer"
+                      aria-label="Limpar busca por cidade"
                     >
                       <X className="h-4 w-4" />
                     </button>
                   )}
                   <datalist id="cidades-brasil-list">
-                    <option value="Vila Leopoldina" />
                     {metricas.cidadesLista.map((cidadeUf) => (
                       <option key={cidadeUf} value={cidadeUf} />
                     ))}
@@ -474,135 +627,121 @@ export default function HomePage() {
                 </div>
               </div>
 
-              <div className="relative rounded-xl border border-white/10 bg-[#0A0A0A]/60 px-3.5 py-2.5 transition-colors focus-within:border-[#A3E635]/60 lg:col-span-2 lg:rounded-none lg:border-0 lg:border-r lg:border-white/10 lg:bg-transparent lg:hover:bg-white/[0.03]">
+              <div className="rounded-xl border border-white/12 bg-[#0A0A0A]/80 px-4 py-3 transition-colors focus-within:border-[#A3E635]/70 md:col-span-2">
                 <label
-                  htmlFor="busca-quando"
-                  className="block font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-[#71717A]"
+                  htmlFor="filtro-estado"
+                  className="block font-mono text-xs font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]"
                 >
-                  Quando
+                  Estado
                 </label>
-                <div className="relative mt-0.5 flex items-center">
+                <div className="relative mt-1 flex items-center">
                   <select
-                    id="busca-quando"
-                    value={periodoFiltro}
-                    onChange={(e) => setPeriodoFiltro(e.target.value as PeriodoFiltro)}
-                    className="w-full appearance-none bg-transparent pr-6 text-base font-semibold text-[#F8F7F4] focus:outline-none sm:text-sm cursor-pointer [&>option]:bg-[#18181B] [&>option]:text-[#F8F7F4]"
+                    id="filtro-estado"
+                    name="estado"
+                    aria-label="Filtrar por estado"
+                    value={estadoFiltro}
+                    onChange={(e) => handleSelecionarEstado(e.target.value)}
+                    className="w-full appearance-none bg-transparent pr-6 text-base font-medium text-[#F8F7F4] focus:outline-none cursor-pointer [&>option]:bg-[#18181B] [&>option]:text-[#F8F7F4]"
                   >
-                    <option value="todos">Qualquer data</option>
-                    <option value="fim_de_semana">Este Fim de Semana</option>
-                    <option value="proximos_7">Próximos 7 dias</option>
-                    <option value="este_mes">Este Mês</option>
-                    <option value="proximo_mes">Próximo Mês</option>
+                    <option value="">Todos</option>
+                    {metricas.estadosLista.map((uf) => {
+                      const nomeEst = NOME_ESTADO_POR_UF.get(uf.toUpperCase());
+                      return (
+                        <option key={uf} value={uf}>
+                          {nomeEst ? `${uf} — ${nomeEst}` : uf}
+                        </option>
+                      );
+                    })}
                   </select>
                   <ChevronDown className="pointer-events-none absolute right-0 h-4 w-4 text-[#A3E635]" />
                 </div>
               </div>
 
-              <div className="relative rounded-xl border border-white/10 bg-[#0A0A0A]/60 px-3.5 py-2.5 transition-colors focus-within:border-[#A3E635]/60 lg:col-span-2 lg:rounded-none lg:border-0 lg:bg-transparent lg:hover:bg-white/[0.03]">
-                <label
-                  htmlFor="busca-categoria"
-                  className="block font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-[#71717A]"
-                >
-                  Categoria
-                </label>
-                <div className="relative mt-0.5 flex items-center">
-                  <select
-                    id="busca-categoria"
-                    value={categoriaFiltro}
-                    onChange={(e) => setCategoriaFiltro(e.target.value)}
-                    className="w-full appearance-none bg-transparent pr-6 text-base font-semibold text-[#F8F7F4] focus:outline-none sm:text-sm cursor-pointer [&>option]:bg-[#18181B] [&>option]:text-[#F8F7F4]"
-                  >
-                    <option value="">Todas</option>
-                    {CATEGORIAS_BUSCA.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat.length === 1 ? `Cat. ${cat}` : cat}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-0 h-4 w-4 text-[#A3E635]" />
-                </div>
-              </div>
-
-              <div className="sm:col-span-2 lg:col-span-2 lg:pl-2">
+              <div className="md:col-span-2">
                 <Button
                   type="submit"
                   variant="lime"
                   size="lg"
-                  className="h-12 w-full rounded-xl bg-[#A3E635] text-sm font-bold text-[#0A0A0A] hover:bg-[#84CC16] sm:rounded-2xl"
+                  className="h-full min-h-[54px] w-full rounded-xl bg-[#A3E635] text-base font-bold text-[#0A0A0A] hover:bg-[#84CC16]"
                 >
                   <Search className="h-4 w-4" />
                   Buscar
                 </Button>
               </div>
             </div>
-          </form>
 
-          {/* Barra Interativa de Cidades Rápidas + UF + Site */}
-          <div
-            id="resultados-torneios"
-            className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"
-          >
-            <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
-              <button
-                type="button"
-                onClick={() => setOndeFiltro('')}
-                className={cn(
-                  'inline-flex h-8 shrink-0 items-center rounded-full border px-3 text-xs font-semibold transition-all cursor-pointer',
-                  !ondeFiltro
-                    ? 'border-[#A3E635] bg-[#A3E635] text-[#0A0A0A]'
-                    : 'border-white/12 bg-[#18181B] text-[#A1A1AA] hover:border-white/25 hover:text-[#F8F7F4]'
-                )}
-              >
-                Todo o Brasil
-              </button>
-              {metricas.cidadesNomes.slice(0, 8).map((cidade) => {
-                const active = ondeFiltro.toLowerCase() === cidade.toLowerCase();
-                return (
-                  <button
-                    key={cidade}
-                    type="button"
-                    onClick={() => setOndeFiltro(active ? '' : cidade)}
-                    className={cn(
-                      'inline-flex h-8 shrink-0 items-center rounded-full border px-3 text-xs font-medium transition-all cursor-pointer',
-                      active
-                        ? 'border-[#A3E635] bg-[#A3E635]/15 text-[#A3E635]'
-                        : 'border-white/12 bg-[#18181B] text-[#A1A1AA] hover:border-white/25 hover:text-[#F8F7F4]'
-                    )}
-                  >
-                    {cidade}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+            {/* Linha 2: Refinamentos secundários minimalistas */}
+            <div className="grid grid-cols-1 gap-2.5 border-t border-white/10 pt-3 sm:grid-cols-2 lg:grid-cols-4">
               <div className="relative">
+                <label htmlFor="busca-esporte" className="sr-only">
+                  Esporte
+                </label>
                 <select
-                  id="filtro-estado"
-                  name="estado"
-                  aria-label="Filtrar por estado"
-                  value={estadoFiltro}
-                  onChange={(e) => setEstadoFiltro(e.target.value)}
-                  className="h-9 w-full appearance-none rounded-xl border border-white/12 bg-[#18181B] pr-8 pl-3 text-base font-medium text-[#F8F7F4] focus:border-[#A3E635] focus:outline-none sm:w-auto sm:text-xs cursor-pointer [&>option]:bg-[#18181B]"
+                  id="busca-esporte"
+                  value={esporteFiltro}
+                  onChange={(e) => setEsporteFiltro(e.target.value as Esporte | 'Todos')}
+                  className="h-11 w-full appearance-none rounded-xl border border-white/10 bg-[#0A0A0A]/55 pr-9 pl-3.5 text-sm font-medium text-[#F8F7F4] transition-colors focus:border-[#A3E635] focus:outline-none cursor-pointer [&>option]:bg-[#18181B]"
                 >
-                  <option value="">Todos estados (UF)</option>
-                  {metricas.estadosLista.map((uf) => (
-                    <option key={uf} value={uf}>
-                      Estado: {uf}
+                  <option value="Todos">Todos os esportes</option>
+                  {ESPORTES.map((esp) => (
+                    <option key={esp} value={esp}>
+                      {esp}
                     </option>
                   ))}
                 </select>
-                <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#A3E635]" />
+                <ChevronDown className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-[#A3E635]" />
               </div>
 
               <div className="relative">
+                <label htmlFor="busca-quando" className="sr-only">
+                  Quando
+                </label>
+                <select
+                  id="busca-quando"
+                  value={periodoFiltro}
+                  onChange={(e) => setPeriodoFiltro(e.target.value as PeriodoFiltro)}
+                  className="h-11 w-full appearance-none rounded-xl border border-white/10 bg-[#0A0A0A]/55 pr-9 pl-3.5 text-sm font-medium text-[#F8F7F4] transition-colors focus:border-[#A3E635] focus:outline-none cursor-pointer [&>option]:bg-[#18181B]"
+                >
+                  <option value="todos">Qualquer data</option>
+                  <option value="fim_de_semana">Este Fim de Semana</option>
+                  <option value="proximos_7">Próximos 7 dias</option>
+                  <option value="este_mes">Este Mês</option>
+                  <option value="proximo_mes">Próximo Mês</option>
+                </select>
+                <ChevronDown className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-[#A3E635]" />
+              </div>
+
+              <div className="relative">
+                <label htmlFor="busca-categoria" className="sr-only">
+                  Categoria
+                </label>
+                <select
+                  id="busca-categoria"
+                  value={categoriaFiltro}
+                  onChange={(e) => setCategoriaFiltro(e.target.value)}
+                  className="h-11 w-full appearance-none rounded-xl border border-white/10 bg-[#0A0A0A]/55 pr-9 pl-3.5 text-sm font-medium text-[#F8F7F4] transition-colors focus:border-[#A3E635] focus:outline-none cursor-pointer [&>option]:bg-[#18181B]"
+                >
+                  <option value="">Todas as categorias</option>
+                  {CATEGORIAS_BUSCA.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat.length === 1 ? `Cat. ${cat}` : cat}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-[#A3E635]" />
+              </div>
+
+              <div className="relative">
+                <label htmlFor="filtro-plataforma" className="sr-only">
+                  Plataforma
+                </label>
                 <select
                   id="filtro-plataforma"
                   name="plataforma"
                   aria-label="Filtrar por plataforma de inscrição"
                   value={plataformaFiltro}
                   onChange={(e) => setPlataformaFiltro(e.target.value)}
-                  className="h-9 w-full appearance-none rounded-xl border border-white/12 bg-[#18181B] pr-8 pl-3 text-base font-medium text-[#F8F7F4] focus:border-[#A3E635] focus:outline-none sm:w-auto sm:text-xs cursor-pointer [&>option]:bg-[#18181B]"
+                  className="h-11 w-full appearance-none rounded-xl border border-white/10 bg-[#0A0A0A]/55 pr-9 pl-3.5 text-sm font-medium text-[#F8F7F4] transition-colors focus:border-[#A3E635] focus:outline-none cursor-pointer [&>option]:bg-[#18181B]"
                 >
                   <option value="">Todas as plataformas</option>
                   {metricas.plataformasLista.map((plat) => (
@@ -611,30 +750,142 @@ export default function HomePage() {
                     </option>
                   ))}
                 </select>
-                <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#A3E635]" />
+                <ChevronDown className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-[#A3E635]" />
               </div>
+            </div>
 
-              {temFiltrosAtivos && (
+            {/* Linha 3: Atalhos diretos para Gemini IA (busca na web ou extração de divulgação) */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-white/10 pt-3">
+              <p className="text-xs text-[#A1A1AA]">
+                Procurando um torneio específico que ainda não está no calendário?
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={limparFiltros}
-                  className="col-span-2 inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-white/6 px-3 text-xs font-semibold text-[#A3E635] transition-colors hover:bg-white/12 sm:col-span-1 cursor-pointer"
+                  onClick={() =>
+                    abrirBuscaGeminiIA(
+                      Boolean(
+                        nomeFiltro.trim() ||
+                          ondeFiltro.trim() ||
+                          estadoFiltro ||
+                          esporteFiltro !== 'Todos'
+                      ),
+                      'buscar'
+                    )
+                  }
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#A3E635]/40 bg-[#A3E635]/12 px-3.5 text-xs font-semibold text-[#A3E635] transition-colors hover:bg-[#A3E635]/20 cursor-pointer"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  Limpar
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Buscar na web com Gemini IA
                 </button>
-              )}
+                <button
+                  type="button"
+                  onClick={() => abrirBuscaGeminiIA(false, 'extrair')}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/12 bg-white/5 px-3.5 text-xs font-semibold text-[#E4E4E7] transition-colors hover:border-white/25 hover:bg-white/10 cursor-pointer"
+                >
+                  Colar texto de WhatsApp / Instagram
+                </button>
+              </div>
             </div>
-          </div>
+          </form>
 
-          {/* Contador */}
-          {!loading && !loadError && (
-            <p className="text-xs font-medium text-[#A1A1AA]">
-              Mostrando <strong className="font-semibold text-[#F8F7F4]">{torneiosFiltrados.length}</strong>{' '}
-              {torneiosFiltrados.length === 1 ? 'torneio' : 'torneios'} — selecione qualquer etapa
-              para abrir a prévia rápida ou ir direto à inscrição oficial.
-            </p>
-          )}
+          {/* Painel Interativo Gemini IA (Busca Web + Extrator de Texto + Editor Editável) */}
+          <AssistenteGeminiSection
+            aberto={painelIaAberto}
+            abaInicial={abaIaInicial}
+            contextoBusca={{
+              consulta: nomeFiltro.trim(),
+              esporte: esporteFiltro,
+              cidade: ondeFiltro.trim(),
+              estado: estadoFiltro,
+              categoria: categoriaFiltro,
+              periodo: periodoFiltro,
+            }}
+            dispararBuscaSeq={dispararBuscaIaSeq}
+            onFechar={() => setPainelIaAberto(false)}
+            onTorneioSalvo={fetchTorneios}
+          />
+
+          {/* Lugares já procurados (só aparece após o usuário buscar algum lugar/estado — nenhum estado pré-exposto) */}
+          <div id="resultados-torneios" className="space-y-3">
+            {lugaresProcurados.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-[#18181B]/70 px-4 py-3">
+                <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#A1A1AA]">
+                  <History className="h-4 w-4 text-[#A3E635]" />
+                  Lugares procurados:
+                </span>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {lugaresProcurados.map((lugar) => {
+                    const ativo =
+                      normalizarBusca(ondeFiltro) === normalizarBusca(lugar.cidade ?? '') &&
+                      estadoFiltro === (lugar.estado ?? '');
+                    return (
+                      <span
+                        key={lugar.id}
+                        className={cn(
+                          'inline-flex items-center rounded-full border text-sm font-medium transition-all',
+                          ativo
+                            ? 'border-[#A3E635] bg-[#A3E635]/15 text-[#A3E635]'
+                            : 'border-white/12 bg-[#0A0A0A]/80 text-[#E4E4E7] hover:border-white/30'
+                        )}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => aplicarLugarProcurado(lugar)}
+                          className="inline-flex items-center gap-1.5 py-1.5 pr-1.5 pl-3.5 cursor-pointer"
+                        >
+                          <MapPin className="h-3.5 w-3.5 text-[#A3E635]" />
+                          {lugar.label}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removerLugarProcurado(lugar.id)}
+                          aria-label={`Remover ${lugar.label} dos lugares procurados`}
+                          className="rounded-full p-1.5 text-[#A1A1AA] transition-colors hover:text-[#F8F7F4] cursor-pointer"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </span>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={limparHistoricoLugares}
+                  className="ml-auto text-xs font-medium text-[#A1A1AA] transition-colors hover:text-[#F8F7F4] cursor-pointer"
+                >
+                  Limpar histórico
+                </button>
+              </div>
+            )}
+
+            {/* Contador + Botão limpar filtros ativos */}
+            {!loading && !loadError && (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm font-medium text-[#A1A1AA] sm:text-base">
+                  Mostrando{' '}
+                  <strong className="font-semibold text-[#F8F7F4]">
+                    {torneiosFiltrados.length}
+                  </strong>{' '}
+                  {torneiosFiltrados.length === 1 ? 'torneio' : 'torneios'} — clique em qualquer
+                  etapa para ver detalhes ou ir à inscrição oficial.
+                </p>
+
+                {temFiltrosAtivos && (
+                  <button
+                    type="button"
+                    onClick={limparFiltros}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/15 bg-white/6 px-4 text-sm font-semibold text-[#A3E635] transition-colors hover:bg-white/12 cursor-pointer"
+                  >
+                    <RotateCcw className="h-4 w-4" />
+                    Limpar filtros
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
 
           {/* Lista / Calendário */}
           {loadError ? (
@@ -673,18 +924,29 @@ export default function HomePage() {
                 <Calendar className="h-6 w-6" />
               </div>
               <h3 className="text-lg font-bold text-[#F8F7F4]">
-                Nenhum torneio encontrado com esses filtros
+                Nenhum torneio encontrado no calendário com esses filtros
               </h3>
-              <p className="mt-1 max-w-md text-sm text-[#A1A1AA]">
-                Limpe os filtros para ver todo o calendário ou ative o radar de alertas abaixo para
-                ser avisado quando abrir etapa nessa região.
+              <p className="mt-1 max-w-lg text-sm text-[#A1A1AA]">
+                Use o <strong className="text-[#F8F7F4]">Gemini IA</strong> para pesquisar este
+                torneio na web em tempo real (LetzPlay, Tênis Integrado, OTicket Play, federações e
+                arenas) ou limpe os filtros para ver todas as etapas abertas.
               </p>
               <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+                <Button
+                  type="button"
+                  variant="lime"
+                  onClick={() => abrirBuscaGeminiIA(true, 'buscar')}
+                  className="bg-[#A3E635] font-bold text-[#0A0A0A] hover:bg-[#84CC16]"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  Pesquisar na web com Gemini IA
+                </Button>
                 {temFiltrosAtivos && (
                   <Button
-                    variant="lime"
+                    type="button"
+                    variant="outline"
                     onClick={limparFiltros}
-                    className="bg-[#A3E635] text-[#0A0A0A] hover:bg-[#84CC16]"
+                    className="border-white/18 bg-white/5 text-[#F8F7F4] hover:bg-white/12 hover:text-[#F8F7F4]"
                   >
                     <RotateCcw className="h-4 w-4" />
                     Limpar filtros
@@ -703,7 +965,7 @@ export default function HomePage() {
             </div>
           ) : visualizacao === 'grid' ? (
             <div className="space-y-6">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
                 {torneiosFiltrados.slice(0, limiteCards).map((torneio) => (
                   <TorneioCard
                     key={torneio.id}
@@ -969,6 +1231,9 @@ export default function HomePage() {
             {torneioAtivo.descricao && (
               <p className="mt-4 text-sm leading-relaxed text-[#D4D4D8]">{torneioAtivo.descricao}</p>
             )}
+
+            {/* Assistente Gemini IA para criar convite de WhatsApp + checklist pré-etapa */}
+            <ConviteIaTorneioPanel torneio={torneioAtivo} />
 
             <div className="mt-6 flex flex-wrap items-center gap-2.5 border-t border-white/10 pt-5">
               {sanitizeExternalUrl(torneioAtivo.link_inscricao) && (

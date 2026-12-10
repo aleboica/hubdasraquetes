@@ -71,22 +71,22 @@ export function CinematicOpening({ totalTorneios }: CinematicOpeningProps) {
         ref={contentRef}
         className="relative z-10 mx-auto flex h-full max-w-7xl flex-col justify-end px-4 pt-24 pb-12 will-change-transform sm:px-6 sm:pb-16 lg:px-8 lg:pb-20"
       >
-        <div className="max-w-2xl">
-          <p className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold tracking-[0.22em] text-[#A3E635] uppercase">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#A3E635]" />
+        <div className="max-w-3xl">
+          <p className="inline-flex items-center gap-2 font-mono text-xs font-semibold tracking-[0.2em] text-[#A3E635] uppercase sm:text-sm">
+            <span className="h-2 w-2 rounded-full bg-[#A3E635]" />
             {typeof totalTorneios === 'number' && totalTorneios > 0
               ? `${totalTorneios} torneios com inscrições abertas`
               : 'Brasil · Atualizado diariamente'}
           </p>
 
-          <h1 className="mt-3 text-4xl font-bold leading-[1.03] tracking-[-0.03em] text-[#F8F7F4] drop-shadow-[0_2px_24px_rgba(0,0,0,0.55)] sm:text-6xl">
+          <h1 className="mt-3 text-4xl font-bold leading-[1.04] tracking-[-0.03em] text-[#F8F7F4] drop-shadow-[0_2px_24px_rgba(0,0,0,0.55)] sm:text-5xl lg:text-6xl">
             Todos os torneios de raquete do Brasil em um só lugar.
           </h1>
 
-          <p className="mt-4 max-w-xl text-sm leading-relaxed text-[#E4E4E7] drop-shadow-[0_1px_12px_rgba(0,0,0,0.65)] sm:text-base">
+          <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#E4E4E7] drop-shadow-[0_1px_12px_rgba(0,0,0,0.65)] sm:text-lg">
             Chega de procurar campeonatos em dezenas de sites e grupos. Filtre torneios de Beach
-            Tennis, Tênis, Padel e Pickleball por cidade, data e categoria — e chame sua dupla em
-            um clique.
+            Tennis, Tênis, Padel e Pickleball por nome, cidade, estado, data e categoria — e chame
+            sua dupla em um clique.
           </p>
 
           <div className="mt-7 flex flex-wrap items-center gap-4">
@@ -94,7 +94,7 @@ export function CinematicOpening({ totalTorneios }: CinematicOpeningProps) {
               <Button
                 variant="lime"
                 size="lg"
-                className="h-12 rounded-full bg-[#A3E635] px-7 font-bold text-[#0A0A0A] shadow-lg shadow-black/40 hover:bg-[#84CC16]"
+                className="h-13 rounded-full bg-[#A3E635] px-8 text-base font-bold text-[#0A0A0A] shadow-lg shadow-black/40 hover:bg-[#84CC16]"
               >
                 <Calendar className="h-4 w-4" />
                 Pesquisar Torneios
@@ -103,7 +103,7 @@ export function CinematicOpening({ totalTorneios }: CinematicOpeningProps) {
 
             <a
               href="#torneios"
-              className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-[#E4E4E7] transition-colors hover:text-[#A3E635]"
+              className="inline-flex items-center gap-2 text-sm font-semibold tracking-wide text-[#E4E4E7] transition-colors hover:text-[#A3E635]"
             >
               <span>Role para entrar no calendário</span>
               <ArrowDown className="h-4 w-4 text-[#A3E635]" />

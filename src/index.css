@@ -30,6 +30,7 @@
 
   html {
     font-family: var(--font-sans);
+    font-size: clamp(16px, 0.3vw + 15.2px, 18px);
     background-color: var(--fundo);
     color: var(--texto);
     scroll-behavior: smooth;
@@ -41,6 +42,8 @@
   body {
     margin: 0;
     min-height: 100dvh;
+    font-size: 1rem;
+    line-height: 1.55;
     background-color: var(--fundo);
     color: var(--texto);
     overflow-x: clip;
@@ -61,6 +64,7 @@
   position: sticky;
   top: 0;
   z-index: 0;
+  min-height: 540px;
   height: 100vh;
   height: 100dvh;
   overflow: hidden;

@@ -17,6 +17,9 @@ dist-ssr
 .env.*.local
 fonte/
 prompts/
+debug/
+letzplay_pagina.html
+coletor_letzplay.py*
 
 # Editor directories and files
 .vscode/*

@@ -20,9 +20,24 @@ import { Button } from '@/components/ui/button';
 
 const SESSION_KEY = 'hub_raquetes_admin_sync_token';
 
+const ESPORTES_SELECAO_MANUAL: readonly Esporte[] = [
+  'Tênis',
+  'Beach Tennis',
+  'Pickleball',
+];
+
+const ESPORTES_OPCOES_SELECT: readonly Esporte[] = [
+  'Tênis',
+  'Beach Tennis',
+  'Pickleball',
+  'Padel',
+];
+
 const CSV_MODELO = `titulo;esporte;data_inicio;data_fim;cidade;estado;local_nome;categorias;valor_inscricao;link_inscricao
-Open Arena Vila Leopoldina;Beach Tennis;2027-02-14;2027-02-15;São Paulo;SP;Arena Beach Vila Leopoldina;Iniciante,D,C,B,Open;R$ 160,00;https://letzplay.me/exemplo/open-vila-leopoldina
-Copa Outono de Padel;Padel;2027-03-07;2027-03-08;Curitiba;PR;Padel Club Batel;4ª,3ª,2ª,Open;R$ 180,00;https://oticketplay.com.br/exemplo/copa-padel`;
+Open de Tênis Clube Pinheiros;Tênis;2027-02-14;2027-02-16;São Paulo;SP;Clube Pinheiros;1ª Classe,2ª Classe,3ª Classe,Open;R$ 180,00;https://letzplay.me/exemplo/open-tenis-pinheiros
+Open Arena Vila Leopoldina;Beach Tennis;2027-02-21;2027-02-22;São Paulo;SP;Arena Beach Vila Leopoldina;Iniciante,D,C,B,Open;R$ 160,00;https://letzplay.me/exemplo/open-vila-leopoldina
+Etapa Paulista de Pickleball;Pickleball;2027-03-07;2027-03-08;Campinas;SP;Arena Campinas;Iniciante,Intermediário,Open;R$ 140,00;https://letzplay.me/exemplo/etapa-pickleball
+Copa Outono de Padel;Padel;2027-03-14;2027-03-15;Curitiba;PR;Padel Club Batel;4ª,3ª,2ª,Open;R$ 180,00;https://oticketplay.com.br/exemplo/copa-padel`;
 
 interface SyncLogRow {
   id: string;
@@ -58,7 +73,8 @@ export default function SincronizarPage() {
   const [lendoUrl, setLendoUrl] = useState(false);
   const [avisoPreview, setAvisoPreview] = useState<string | null>(null);
   const [titulo, setTitulo] = useState('');
-  const [esporte, setEsporte] = useState<Esporte>('Beach Tennis');
+  const [esporte, setEsporte] = useState<Esporte | ''>('');
+  const [esportePendenteSelecao, setEsportePendenteSelecao] = useState(false);
   const [dataInicio, setDataInicio] = useState('');
   const [dataFim, setDataFim] = useState('');
   const [cidade, setCidade] = useState('São Paulo');
@@ -162,8 +178,9 @@ export default function SincronizarPage() {
         error?: string;
         preview?: {
           aviso?: string;
+          esporte_identificado?: boolean;
           titulo?: string;
-          esporte?: Esporte;
+          esporte?: Esporte | null;
           data_inicio?: string;
           data_fim?: string;
           cidade?: string;
@@ -185,7 +202,13 @@ export default function SincronizarPage() {
       const p = json.preview;
       if (p.aviso) setAvisoPreview(p.aviso);
       if (p.titulo) setTitulo(p.titulo);
-      if (p.esporte && ESPORTES.includes(p.esporte)) setEsporte(p.esporte);
+      if (p.esporte && ESPORTES.includes(p.esporte)) {
+        setEsporte(p.esporte);
+        setEsportePendenteSelecao(false);
+      } else {
+        setEsporte('');
+        setEsportePendenteSelecao(true);
+      }
       if (p.data_inicio) setDataInicio(p.data_inicio);
       if (p.data_fim) setDataFim(p.data_fim);
       if (p.cidade) setCidade(p.cidade);
@@ -205,6 +228,15 @@ export default function SincronizarPage() {
 
   async function handleSalvarUm(e: FormEvent) {
     e.preventDefault();
+    if (!esporte) {
+      setEsportePendenteSelecao(true);
+      setFeedback({
+        tipo: 'erro',
+        texto:
+          'Selecione a modalidade do torneio (Tênis, Beach Tennis ou Pickleball) antes de publicar.',
+      });
+      return;
+    }
     setSalvandoUm(true);
     setFeedback(null);
     try {
@@ -253,6 +285,8 @@ export default function SincronizarPage() {
       });
       setUrlInput('');
       setTitulo('');
+      setEsporte('');
+      setEsportePendenteSelecao(false);
       setLocalNome('');
       setValorInscricao('');
       setPremiacao('');
@@ -287,17 +321,24 @@ export default function SincronizarPage() {
         inseridos?: number;
         atualizados?: number;
         ignorados?: number;
+        ignorados_sem_esporte?: number;
       };
       if (!res.ok || !json.ok) {
         setFeedback({ tipo: 'erro', texto: json.error || 'Erro ao importar planilha CSV.' });
         return;
       }
 
+      const detalheIgnorados =
+        (json.ignorados ?? 0) > 0
+          ? `, ${json.ignorados} linhas ignoradas${
+              (json.ignorados_sem_esporte ?? 0) > 0
+                ? ` (${json.ignorados_sem_esporte} sem modalidade identificada — preencha a coluna esporte)`
+                : ''
+            }`
+          : '';
       setFeedback({
         tipo: 'ok',
-        texto: `Importação concluída: ${json.inseridos ?? 0} novos, ${json.atualizados ?? 0} atualizados${
-          (json.ignorados ?? 0) > 0 ? `, ${json.ignorados} linhas ignoradas` : ''
-        }.`,
+        texto: `Importação concluída: ${json.inseridos ?? 0} novos, ${json.atualizados ?? 0} atualizados${detalheIgnorados}.`,
       });
       setCsvTexto('');
       void carregarStatus(token);
@@ -608,7 +649,7 @@ export default function SincronizarPage() {
                       required
                       value={titulo}
                       onChange={(e) => setTitulo(e.target.value)}
-                      placeholder="Ex: Open Beach Tennis Vila Leopoldina"
+                      placeholder="Ex: Open de Tênis / Beach Tennis Vila Leopoldina"
                       className="h-11 w-full rounded-xl border border-white/12 bg-[#0A0A0A] px-3.5 text-base text-[#F8F7F4] focus:border-[#A3E635] focus:outline-none sm:text-sm"
                     />
                   </div>
@@ -620,11 +661,21 @@ export default function SincronizarPage() {
                     <div className="relative">
                       <select
                         id="imp-esporte"
+                        required
                         value={esporte}
-                        onChange={(e) => setEsporte(e.target.value as Esporte)}
-                        className="h-11 w-full appearance-none rounded-xl border border-white/12 bg-[#0A0A0A] pr-8 pl-3.5 text-base text-[#F8F7F4] focus:border-[#A3E635] focus:outline-none sm:text-sm [&>option]:bg-[#18181B]"
+                        onChange={(e) => {
+                          const val = e.target.value as Esporte | '';
+                          setEsporte(val);
+                          if (val) setEsportePendenteSelecao(false);
+                        }}
+                        className={`h-11 w-full appearance-none rounded-xl border bg-[#0A0A0A] pr-8 pl-3.5 text-base text-[#F8F7F4] focus:border-[#A3E635] focus:outline-none sm:text-sm [&>option]:bg-[#18181B] ${
+                          esportePendenteSelecao && !esporte
+                            ? 'border-amber-400/70'
+                            : 'border-white/12'
+                        }`}
                       >
-                        {ESPORTES.map((esp) => (
+                        <option value="">Selecione a modalidade...</option>
+                        {ESPORTES_OPCOES_SELECT.map((esp) => (
                           <option key={esp} value={esp}>
                             {esp}
                           </option>
@@ -632,6 +683,29 @@ export default function SincronizarPage() {
                       </select>
                       <ChevronDown className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-[#A3E635]" />
                     </div>
+                    {esportePendenteSelecao && !esporte && (
+                      <div className="space-y-2 rounded-xl border border-amber-400/35 bg-amber-500/10 p-2.5">
+                        <p className="text-[11px] leading-snug text-amber-200">
+                          Modalidade não identificada automaticamente. Selecione o esporte antes de
+                          publicar:
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {ESPORTES_SELECAO_MANUAL.map((esp) => (
+                            <button
+                              key={esp}
+                              type="button"
+                              onClick={() => {
+                                setEsporte(esp);
+                                setEsportePendenteSelecao(false);
+                              }}
+                              className="rounded-lg border border-amber-300/35 bg-[#0A0A0A]/80 px-2.5 py-1 text-[11px] font-semibold text-[#F8F7F4] transition-colors hover:border-[#A3E635] hover:text-[#A3E635] cursor-pointer"
+                            >
+                              {esp}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div className="space-y-1.5">

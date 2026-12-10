@@ -1,5 +1,5 @@
 import {
-  encerrarTorneiosPassados,
+  limparTorneiosAntigos,
   registrarSyncLog,
   upsertTorneios,
 } from './db.js';
@@ -21,7 +21,7 @@ interface FonteColeta {
 
 export async function executarSincronizacaoCompleta(): Promise<SyncRunReport> {
   const fontes: SyncSourceSummary[] = [];
-  const encerrados = await encerrarTorneiosPassados();
+  const encerrados = await limparTorneiosAntigos();
 
   const listaFontes: FonteColeta[] = [
     {
