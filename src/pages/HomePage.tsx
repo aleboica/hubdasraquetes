@@ -501,20 +501,6 @@ export default function HomePage() {
     scrollToCalendario();
   }
 
-  function abrirBuscaGeminiIA(dispararImediatamente: boolean, aba: 'buscar' | 'extrair' = 'buscar') {
-    setAbaIaInicial(aba);
-    setPainelIaAberto(true);
-    if (dispararImediatamente && aba === 'buscar') {
-      setDispararBuscaIaSeq((prev) => prev + 1);
-    }
-    window.setTimeout(() => {
-      const el = document.getElementById('radar-gemini-ia');
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    }, 60);
-  }
-
   return (
     <div className="flex min-h-[100dvh] flex-col bg-[#0A0A0A] text-[#F8F7F4]">
       <Navbar totalTorneios={loading ? null : metricas.totalAtivos} />
