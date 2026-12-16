@@ -66,7 +66,7 @@ function parsePecaData(
   peca: string
 ): { dia: number; mes: number; ano: number | null } | null {
   const clean = peca.replace(/\s+/g, ' ').trim().replace(/[.,;]+$/, '');
-  const abrev = clean.match(/^(\d{1,2})\/([a-zç]{3})(?:\/(\d{4}))?$/i);
+  const abrev = clean.match(/^(\d{1,2})\/([a-zç]{3})(?:\/(\d{4}))?(?:\b|$)/i);
   if (abrev) {
     const mes = MESES_ABREV[abrev[2].toLowerCase()];
     if (!mes) return null;
@@ -76,7 +76,7 @@ function parsePecaData(
       ano: abrev[3] ? Number(abrev[3]) : null,
     };
   }
-  const num = clean.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/);
+  const num = clean.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?(?:\b|$)/);
   if (num) {
     return {
       dia: Number(num[1]),
