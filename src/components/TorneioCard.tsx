@@ -160,7 +160,7 @@ export function TorneioCard({
             {dataFimBR && (
               <p className="mt-1.5 inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#A3E635]">
                 <Calendar className="h-3.5 w-3.5 shrink-0 text-[#A3E635]" />
-                <span>Fim: {dataFimBR}</span>
+                <span>DATA: {dataFimBR}</span>
               </p>
             )}
           </div>
@@ -213,18 +213,6 @@ export function TorneioCard({
               {torneio.plataforma_origem}
             </strong>
           </span>
-          {!previewMode && safeInscricaoUrl && (
-            <a
-              href={safeInscricaoUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => void trackInscricaoClick(torneio.id)}
-              className="inline-flex shrink-0 items-center gap-1 font-medium text-[#A1A1AA] transition-colors hover:text-[#A3E635]"
-            >
-              Site oficial
-              <ExternalLink className="h-3.5 w-3.5" />
-            </a>
-          )}
         </div>
 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -243,9 +231,20 @@ export function TorneioCard({
 
           {previewMode ? (
             <span className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#A3E635] px-3 text-sm font-bold text-[#0A0A0A]">
-              <span className="truncate">Ver informações</span>
-              <ArrowRight className="h-4 w-4 shrink-0" />
+              <span className="truncate">Inscrições</span>
+              <ExternalLink className="h-4 w-4 shrink-0" />
             </span>
+          ) : safeInscricaoUrl ? (
+            <a
+              href={safeInscricaoUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => void trackInscricaoClick(torneio.id)}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#A3E635] px-3 text-sm font-bold text-[#0A0A0A] transition-colors hover:bg-[#84CC16]"
+            >
+              <span className="truncate">Inscrições</span>
+              <ExternalLink className="h-4 w-4 shrink-0" />
+            </a>
           ) : (
             <Link
               to={`/torneio/${torneio.id}`}

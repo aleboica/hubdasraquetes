@@ -8,7 +8,7 @@ interface LogoProps {
   logoSrc?: string;
 }
 
-export function Logo({ className, size = 'md', light = true, logoSrc }: LogoProps) {
+export function Logo({ className, size = 'md', light = true, logoSrc = '/assets/logo-hr.jpg' }: LogoProps) {
   const sizes = {
     sm: { img: 'h-7', text: 'text-base sm:text-lg', dot: 'h-2 w-2' },
     md: { img: 'h-8', text: 'text-lg sm:text-xl', dot: 'h-2.5 w-2.5' },

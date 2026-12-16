@@ -108,12 +108,94 @@ export type PeriodoFiltro =
   | 'proximos_7'
   | 'este_mes'
   | 'proximo_mes'
-  | 'data_especifica';
+  | 'data_especifica'
+  | 'personalizado';
+
+export interface IntervaloPersonalizado {
+  de?: string;
+  ate?: string;
+}
+
+export type RegiaoSP = '' | 'capital' | 'litoral' | 'interior';
+
+function normalizarCidade(cidade: string): string {
+  return cidade
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const CIDADES_CAPITAL_SP = new Set(
+  [
+    'Sao Paulo',
+    'Barueri',
+    'Santana de Parnaiba',
+    'Osasco',
+    'Guarulhos',
+    'Sao Bernardo do Campo',
+    'Santo Andre',
+    'Sao Caetano do Sul',
+    'Diadema',
+    'Maua',
+    'Carapicuiba',
+    'Cotia',
+    'Taboao da Serra',
+    'Embu das Artes',
+    'Itapevi',
+    'Jandira',
+    'Alphaville',
+    'Mogi das Cruzes',
+    'Suzano',
+    'Biritiba Mirim',
+    'Poa',
+    'Itaquaquecetuba',
+    'Ferraz de Vasconcelos',
+    'Caieiras',
+    'Franco da Rocha',
+    'Mairipora',
+    'Cajamar',
+    'Ribeirao Pires',
+    'Itapecerica da Serra',
+  ].map(normalizarCidade)
+);
+
+const CIDADES_LITORAL_SP = new Set(
+  [
+    'Santos',
+    'Sao Vicente',
+    'Guaruja',
+    'Praia Grande',
+    'Cubatao',
+    'Bertioga',
+    'Riviera de Sao Lourenco',
+    'Mongagua',
+    'Itanhaem',
+    'Peruibe',
+    'Ubatuba',
+    'Caraguatatuba',
+    'Sao Sebastiao',
+    'Ilhabela',
+    'Cananeia',
+    'Iguape',
+    'Ilha Comprida',
+  ].map(normalizarCidade)
+);
+
+/** Classifica uma cidade paulista em Capital (inclui Grande SP), Litoral ou Interior. */
+export function classificarRegiaoSP(cidade: string): Exclude<RegiaoSP, ''> {
+  const c = normalizarCidade(cidade);
+  if (CIDADES_CAPITAL_SP.has(c)) return 'capital';
+  if (CIDADES_LITORAL_SP.has(c)) return 'litoral';
+  return 'interior';
+}
 
 export function matchesPeriodo(
   torneio: Pick<Torneio, 'data_inicio' | 'data_fim'>,
   periodo: PeriodoFiltro,
-  dataEspecifica?: string
+  dataEspecifica?: string,
+  intervalo?: IntervaloPersonalizado
 ): boolean {
   const today = getTodayLocal();
   const inicio = parseLocalDate(torneio.data_inicio);
@@ -149,6 +231,15 @@ export function matchesPeriodo(
     const first = new Date(today.getFullYear(), today.getMonth() + 1, 1);
     const last = new Date(today.getFullYear(), today.getMonth() + 2, 0);
     return inicio <= last && fim >= first;
+  }
+
+  if (periodo === 'personalizado') {
+    const de = intervalo?.de ? parseLocalDate(intervalo.de) : null;
+    const ate = intervalo?.ate ? parseLocalDate(intervalo.ate) : null;
+    if (!de && !ate) return fim >= today;
+    if (de && fim < de) return false;
+    if (ate && inicio > ate) return false;
+    return true;
   }
 
   if (periodo === 'data_especifica' && dataEspecifica) {
