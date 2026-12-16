@@ -356,9 +356,9 @@ export default function HomePage() {
       if (aAtivo !== bAtivo) return aAtivo ? -1 : 1;
 
       if (aAtivo) {
-        return a.data_inicio.localeCompare(b.data_inicio);
+        return (a.data_fim || a.data_inicio).localeCompare(b.data_fim || b.data_inicio);
       }
-      return b.data_inicio.localeCompare(a.data_inicio);
+      return (b.data_fim || b.data_inicio).localeCompare(a.data_fim || a.data_inicio);
     });
   }, [
     torneios,
