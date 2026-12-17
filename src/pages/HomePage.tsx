@@ -378,7 +378,6 @@ export default function HomePage() {
       return true;
     });
 
-    const today = getTodayLocal();
     const isAtivo = (t: Torneio) => {
       const fim = t.data_fim ? parseLocalDate(t.data_fim) : parseLocalDate(t.data_inicio);
       return fim >= today;
