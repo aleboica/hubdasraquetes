@@ -313,7 +313,11 @@ export default function HomePage() {
     const termoOnde = normalizarBusca(ondeFiltro);
     const termoNormalizado = termoOnde.replace(/\s*-\s*/g, ' ').replace(/\s+/g, ' ');
 
+    const today = getTodayLocal();
     const filtrados = torneios.filter((t) => {
+      const fim = t.data_fim ? parseLocalDate(t.data_fim) : parseLocalDate(t.data_inicio);
+      if (fim < today) return false;
+      if (t.prazo_inscricao && parseLocalDate(t.prazo_inscricao) < today) return false;
       if (esporteFiltro !== 'Todos' && t.esporte !== esporteFiltro) return false;
       if (estadoFiltro && t.estado !== estadoFiltro) return false;
       if (
@@ -553,16 +557,25 @@ export default function HomePage() {
         onToggleTheme={toggleTheme}
       />
 
-      {/* 01 · HERO LIMPO E INSTANTÂNEO (SEM VÍDEO DE IA) */}
+      {/* 01 · HERO LIMPO E INSTANTÂNEO (COM LOGO GRANDE DE FUNDO) */}
       <section
         className={cn(
-          'relative border-b pt-24 pb-10 sm:pt-28 sm:pb-12',
+          'relative overflow-hidden border-b pt-24 pb-10 sm:pt-28 sm:pb-14',
           isDark
             ? 'border-white/10 bg-[#0A0A0A] text-[#F8F7F4]'
             : 'border-zinc-200 bg-white text-[#111111]'
         )}
       >
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <img
+          src="/assets/logo-hr.jpg"
+          alt=""
+          aria-hidden="true"
+          className={cn(
+            'pointer-events-none absolute inset-y-0 right-0 h-full w-full select-none object-contain object-right p-4 sm:p-8',
+            isDark ? 'opacity-20' : 'opacity-10'
+          )}
+        />
+        <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="max-w-3xl space-y-3">
             <span
               className={cn(
