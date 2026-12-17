@@ -32,7 +32,7 @@ export function QuemSomosSection({ isDark = false }: QuemSomosSectionProps) {
             </span>
 
             <h2 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">
-              RacketOn: todos os torneios de raquete em um só lugar.
+              Hub das Raquetes: todos os torneios de raquete em um só lugar.
             </h2>
 
             <p
@@ -41,7 +41,7 @@ export function QuemSomosSection({ isDark = false }: QuemSomosSectionProps) {
                 isDark ? 'text-[#D4D4D8]' : 'text-zinc-700'
               )}
             >
-              O <strong>RacketOn</strong> (antigo Hub das Raquetes) nasceu da rotina real de quem
+              O <strong>Hub das Raquetes</strong> nasceu da rotina real de quem
               joga Beach Tennis, Tênis, Padel e Pickleball e cansou de procurar etapas espalhadas em
               dezenas de lugares diferentes — LetzPlay, OTicket Play, Tênis Integrado, Grippo,
               RankedIn, Sympla, Ticket Sports, Tournify e federações estaduais.

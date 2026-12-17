@@ -20,7 +20,7 @@ export function Logo({ className, size = 'md', light = true, logoSrc = '/assets/
       <div className={cn('inline-flex items-center select-none', className)}>
         <img
           src={logoSrc}
-          alt="RacketOn — Hub das Raquetes"
+          alt="Hub das Raquetes"
           className={cn('w-auto rounded-lg object-contain', sizes.img)}
         />
       </div>

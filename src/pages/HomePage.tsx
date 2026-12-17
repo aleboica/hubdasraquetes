@@ -570,7 +570,7 @@ export default function HomePage() {
           alt=""
           aria-hidden="true"
           className={cn(
-            'pointer-events-none absolute inset-y-0 right-0 h-full w-full select-none object-contain object-right p-4 sm:p-8',
+            'pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-center',
             isDark ? 'opacity-20' : 'opacity-10'
           )}
         />
