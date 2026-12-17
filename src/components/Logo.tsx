@@ -10,9 +10,9 @@ interface LogoProps {
 
 export function Logo({ className, size = 'md', light = true, logoSrc = '/assets/logo-hr.jpg' }: LogoProps) {
   const sizes = {
-    sm: { img: 'h-7', text: 'text-base sm:text-lg', dot: 'h-2 w-2' },
-    md: { img: 'h-8', text: 'text-lg sm:text-xl', dot: 'h-2.5 w-2.5' },
-    lg: { img: 'h-10', text: 'text-xl sm:text-2xl', dot: 'h-3 w-3' },
+    sm: { img: 'h-10', text: 'text-base sm:text-lg', dot: 'h-2 w-2' },
+    md: { img: 'h-12 sm:h-14', text: 'text-lg sm:text-xl', dot: 'h-2.5 w-2.5' },
+    lg: { img: 'h-14 sm:h-16', text: 'text-xl sm:text-2xl', dot: 'h-3 w-3' },
   }[size];
 
   if (logoSrc) {
@@ -20,8 +20,8 @@ export function Logo({ className, size = 'md', light = true, logoSrc = '/assets/
       <div className={cn('inline-flex items-center select-none', className)}>
         <img
           src={logoSrc}
-          alt="Hub das Raquetes"
-          className={cn('w-auto object-contain', sizes.img)}
+          alt="RacketOn — Hub das Raquetes"
+          className={cn('w-auto rounded-lg object-contain', sizes.img)}
         />
       </div>
     );

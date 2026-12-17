@@ -41,9 +41,9 @@ export function Navbar({ totalTorneios, isDark = false, onToggleTheme }: NavbarP
           : 'border-zinc-200 bg-white/95 text-[#111111]'
       )}
     >
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:h-[72px] sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-20 max-w-7xl items-center justify-between gap-3 px-4 sm:h-[84px] sm:px-6 lg:px-8">
         <Link to="/" className="shrink-0" onClick={() => setMenuAberto(false)}>
-          <Logo size="md" light={isDark} />
+          <Logo size="lg" light={isDark} />
         </Link>
 
         {isHome && (
