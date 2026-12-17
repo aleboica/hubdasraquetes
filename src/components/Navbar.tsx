@@ -94,14 +94,16 @@ export function Navbar({ totalTorneios, isDark = false, onToggleTheme }: NavbarP
           )}
 
           {isHome ? (
-            <a
-              href="#torneios"
-              className="inline-flex h-10 items-center gap-2 rounded-full bg-[#A3E635] px-4 text-sm font-bold text-[#0A0A0A] transition-colors hover:bg-[#84CC16] sm:px-5"
+            <span
+              className={cn(
+                'inline-flex h-10 items-center rounded-full border px-4 font-mono text-xs font-semibold sm:px-5',
+                isDark
+                  ? 'border-white/15 bg-white/5 text-[#D4D4D8]'
+                  : 'border-zinc-200 bg-zinc-100 text-[#111111]'
+              )}
             >
-              <Calendar className="h-4 w-4 shrink-0" />
-              <span className="hidden xs:inline sm:inline">Ver Torneios</span>
-              <span className="sm:hidden">Torneios</span>
-            </a>
+              Atualizado em {new Date().toLocaleDateString('pt-BR')}
+            </span>
           ) : (
             <Link
               to="/"

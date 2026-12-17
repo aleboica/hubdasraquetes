@@ -577,17 +577,6 @@ export default function HomePage() {
         />
         <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="max-w-3xl space-y-3">
-            <span
-              className={cn(
-                'inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-xs font-semibold uppercase tracking-wider',
-                isDark
-                  ? 'border-[#A3E635]/35 bg-[#A3E635]/10 text-[#A3E635]'
-                  : 'border-zinc-200 bg-zinc-100 text-[#111111]'
-              )}
-            >
-              <span className="h-2 w-2 rounded-full bg-[#A3E635]" />
-              RacketOn · Atualizado em {new Date().toLocaleDateString('pt-BR')}
-            </span>
             <h1 className="font-display text-3xl font-bold tracking-tight sm:text-5xl">
               Todos os torneios de raquete do Brasil em um só lugar.
             </h1>
