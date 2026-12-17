@@ -38,18 +38,28 @@ import {
 } from '@/lib/torneios';
 import type { Torneio } from '@/types/database';
 import { Navbar } from '@/components/Navbar';
-import { CinematicOpening } from '@/components/CinematicOpening';
 import { TorneioCard } from '@/components/TorneioCard';
 import { CalendarioMensal } from '@/components/CalendarioMensal';
 import { ComoFuncionaSection } from '@/components/ComoFuncionaSection';
 import { RadarAlertasSection } from '@/components/RadarAlertasSection';
 import { OrganizadoresSection } from '@/components/OrganizadoresSection';
+import { QuemSomosSection } from '@/components/QuemSomosSection';
 import { ConviteIaTorneioPanel } from '@/components/AssistenteGeminiSection';
 import { Logo } from '@/components/Logo';
 import { Button } from '@/components/ui/button';
 import { cn, sanitizeExternalUrl } from '@/lib/utils';
 
 const CATEGORIAS_BUSCA = ['Iniciante', 'D', 'C', 'B', 'A', 'Open', 'Mista'];
+
+const FORMATOS_TORNEIO = [
+  'Todos',
+  'Simples',
+  'Dupla Masculina',
+  'Dupla Feminina',
+  'Mista',
+  'Super 8',
+  'Rei/Rainha da Praia',
+] as const;
 
 const LUGARES_STORAGE_KEY = 'hub_raquetes_lugares_procurados_v1';
 
@@ -130,6 +140,23 @@ export default function HomePage() {
   const [dataDe, setDataDe] = useState('');
   const [dataAte, setDataAte] = useState('');
   const [categoriaFiltro, setCategoriaFiltro] = useState('');
+  const [formatoFiltro, setFormatoFiltro] = useState('Todos');
+  const [isDark, setIsDark] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.localStorage.getItem('racketon_theme') === 'dark';
+  });
+
+  function toggleTheme() {
+    setIsDark((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('racketon_theme', next ? 'dark' : 'light');
+      } catch {
+        // ignora
+      }
+      return next;
+    });
+  }
   const [estadoFiltro, setEstadoFiltro] = useState(() => {
     const uf = (searchParams.get('estado') || '').trim().toUpperCase();
     if (NOME_ESTADO_POR_UF.has(uf)) return uf;
@@ -335,6 +362,15 @@ export default function HomePage() {
         if (!bateCategoria && !bateModalidade) return false;
       }
 
+      if (formatoFiltro && formatoFiltro !== 'Todos') {
+        const alvoFmt = normalizarBusca(formatoFiltro);
+        const textoModalidades = normalizarBusca((t.modalidades ?? []).join(' '));
+        const textoTitulo = normalizarBusca(t.titulo);
+        const textoCategorias = normalizarBusca((t.categorias ?? []).join(' '));
+        const combinado = `${textoModalidades} ${textoTitulo} ${textoCategorias}`;
+        if (!combinado.includes(alvoFmt)) return false;
+      }
+
       return true;
     });
 
@@ -369,6 +405,7 @@ export default function HomePage() {
     dataDe,
     dataAte,
     categoriaFiltro,
+    formatoFiltro,
     estadoFiltro,
     regiaoFiltro,
     plataformaFiltro,
@@ -382,6 +419,7 @@ export default function HomePage() {
     Boolean(dataDe) ||
     Boolean(dataAte) ||
     Boolean(categoriaFiltro) ||
+    formatoFiltro !== 'Todos' ||
     estadoFiltro !== ESTADO_PADRAO ||
     Boolean(regiaoFiltro) ||
     Boolean(plataformaFiltro);
@@ -395,6 +433,7 @@ export default function HomePage() {
     setDataDe('');
     setDataAte('');
     setCategoriaFiltro('');
+    setFormatoFiltro('Todos');
     setEstadoFiltro(ESTADO_PADRAO);
     setPlataformaFiltro('');
     setLimiteCards(18);
@@ -502,16 +541,58 @@ export default function HomePage() {
   }
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[#0A0A0A] text-[#F8F7F4]">
-      <Navbar totalTorneios={loading ? null : metricas.totalAtivos} />
+    <div
+      className={cn(
+        'flex min-h-[100dvh] flex-col transition-colors',
+        isDark ? 'bg-[#0A0A0A] text-[#F8F7F4]' : 'bg-[#F8F9FA] text-[#111111]'
+      )}
+    >
+      <Navbar
+        totalTorneios={loading ? null : metricas.totalAtivos}
+        isDark={isDark}
+        onToggleTheme={toggleTheme}
+      />
 
-      {/* 01 · HERO EM VÍDEO LOOP CONTÍNUO FIXO NO SCROLL ATÉ A ÁREA DE PESQUISA */}
-      <CinematicOpening totalTorneios={loading ? null : metricas.totalAtivos} />
+      {/* 01 · HERO LIMPO E INSTANTÂNEO (SEM VÍDEO DE IA) */}
+      <section
+        className={cn(
+          'relative border-b pt-24 pb-10 sm:pt-28 sm:pb-12',
+          isDark
+            ? 'border-white/10 bg-[#0A0A0A] text-[#F8F7F4]'
+            : 'border-zinc-200 bg-white text-[#111111]'
+        )}
+      >
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="max-w-3xl space-y-3">
+            <span
+              className={cn(
+                'inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-xs font-semibold uppercase tracking-wider',
+                isDark
+                  ? 'border-[#A3E635]/35 bg-[#A3E635]/10 text-[#A3E635]'
+                  : 'border-zinc-200 bg-zinc-100 text-[#111111]'
+              )}
+            >
+              <span className="h-2 w-2 rounded-full bg-[#A3E635]" />
+              RacketOn · Atualizado em {new Date().toLocaleDateString('pt-BR')}
+            </span>
+            <h1 className="font-display text-3xl font-bold tracking-tight sm:text-5xl">
+              Todos os torneios de raquete do Brasil em um só lugar.
+            </h1>
+            <p className={cn('text-base sm:text-lg', isDark ? 'text-[#A1A1AA]' : 'text-zinc-600')}>
+              Beach Tennis, Tênis, Padel e Pickleball. Filtre por cidade, data e formato,
+              chame sua dupla no WhatsApp e acesse a inscrição oficial.
+            </p>
+          </div>
+        </div>
+      </section>
 
-      {/* 02 · CALENDÁRIO & VITRINE INTERATIVA DE TORNEIOS (SOBE COMO CORTINA SOBRE O VÍDEO) */}
+      {/* 02 · CALENDÁRIO & VITRINE INTERATIVA DE TORNEIOS */}
       <main
         id="torneios"
-        className="curtain-main court-grid-bg scroll-mt-14 border-t border-white/10 py-16 sm:py-24"
+        className={cn(
+          'scroll-mt-14 py-12 sm:py-16',
+          isDark ? 'bg-[#0A0A0A] text-[#F8F7F4]' : 'bg-[#F8F9FA] text-[#111111]'
+        )}
       >
         <div className="mx-auto max-w-7xl space-y-7 px-4 sm:px-6 lg:px-8">
           {/* Cabeçalho da Seção 02 */}
@@ -878,6 +959,25 @@ export default function HomePage() {
                 </select>
                 <ChevronDown className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-[#A3E635]" />
               </div>
+
+              <div className="relative">
+                <label htmlFor="busca-formato" className="sr-only">
+                  Formato do torneio
+                </label>
+                <select
+                  id="busca-formato"
+                  value={formatoFiltro}
+                  onChange={(e) => setFormatoFiltro(e.target.value)}
+                  className="h-11 w-full appearance-none rounded-xl border border-white/10 bg-[#0A0A0A]/55 pr-9 pl-3.5 text-sm font-medium text-[#F8F7F4] transition-colors focus:border-[#A3E635] focus:outline-none cursor-pointer [&>option]:bg-[#18181B]"
+                >
+                  {FORMATOS_TORNEIO.map((fmt) => (
+                    <option key={fmt} value={fmt}>
+                      {fmt === 'Todos' ? 'Todos os formatos' : fmt}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-[#A3E635]" />
+              </div>
             </div>
 
           </form>
@@ -1072,6 +1172,7 @@ export default function HomePage() {
                     key={torneio.id}
                     torneio={torneio}
                     onQuickView={(t) => setTorneioAtivo(t)}
+                    isDark={isDark}
                   />
                 ))}
               </div>
@@ -1116,6 +1217,9 @@ export default function HomePage() {
 
       {/* 05 · PARA ORGANIZADORES E ARENAS (ARTE À ESQUERDA + CTA DIRETO) */}
       <OrganizadoresSection />
+
+      {/* 05.5 · QUEM SOMOS */}
+      <QuemSomosSection isDark={isDark} />
 
       {/* 06 · FOOTER EDITORIAL */}
       <footer className="relative z-10 border-t border-white/10 bg-[#0A0A0A] px-4 py-14 text-[#A1A1AA] sm:px-6 lg:px-8">

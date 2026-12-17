@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Calendar, Menu, X } from 'lucide-react';
+import { Calendar, Menu, Moon, Sun, X } from 'lucide-react';
 import { Logo } from '@/components/Logo';
+import { cn } from '@/lib/utils';
 
 interface NavbarProps {
   totalTorneios?: number | null;
+  isDark?: boolean;
+  onToggleTheme?: () => void;
 }
 
 const NAV_LINKS = [
@@ -12,9 +15,10 @@ const NAV_LINKS = [
   { href: '#como-funciona', label: 'Como Funciona' },
   { href: '#alertas', label: 'Radar de Alertas' },
   { href: '#organizadores', label: 'Organizadores' },
+  { href: '#quem-somos', label: 'Quem Somos' },
 ];
 
-export function Navbar({ totalTorneios }: NavbarProps) {
+export function Navbar({ totalTorneios, isDark = false, onToggleTheme }: NavbarProps) {
   const location = useLocation();
   const isHome = location.pathname === '/';
   const [menuAberto, setMenuAberto] = useState(false);
@@ -29,22 +33,35 @@ export function Navbar({ totalTorneios }: NavbarProps) {
   }, [menuAberto]);
 
   return (
-    <header className="fixed inset-x-0 top-0 z-50 border-b border-white/10 bg-[#0A0A0A]/85 backdrop-blur-md">
+    <header
+      className={cn(
+        'fixed inset-x-0 top-0 z-50 border-b backdrop-blur-md transition-colors',
+        isDark
+          ? 'border-white/10 bg-[#0A0A0A]/90 text-[#F8F7F4]'
+          : 'border-zinc-200 bg-white/95 text-[#111111]'
+      )}
+    >
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:h-[72px] sm:px-6 lg:px-8">
         <Link to="/" className="shrink-0" onClick={() => setMenuAberto(false)}>
-          <Logo size="md" light />
+          <Logo size="md" light={isDark} />
         </Link>
 
         {isHome && (
           <nav
-            className="hidden items-center gap-7 text-sm font-medium text-[#D4D4D8] lg:flex"
+            className={cn(
+              'hidden items-center gap-6 text-sm font-medium lg:flex',
+              isDark ? 'text-[#D4D4D8]' : 'text-zinc-700'
+            )}
             aria-label="Seções"
           >
             {NAV_LINKS.map((item) => (
               <a
                 key={item.href}
                 href={item.href}
-                className="transition-colors hover:text-[#A3E635]"
+                className={cn(
+                  'transition-colors',
+                  isDark ? 'hover:text-[#A3E635]' : 'hover:text-[#111111] hover:underline'
+                )}
               >
                 {item.label}
               </a>
@@ -52,7 +69,23 @@ export function Navbar({ totalTorneios }: NavbarProps) {
           </nav>
         )}
 
-        <div className="flex items-center gap-2.5 sm:gap-3">
+        <div className="flex items-center gap-2 sm:gap-2.5">
+          {onToggleTheme && (
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              aria-label={isDark ? 'Ativar modo claro' : 'Ativar modo escuro'}
+              title={isDark ? 'Modo Claro' : 'Modo Escuro'}
+              className={cn(
+                'inline-flex h-10 w-10 items-center justify-center rounded-xl border transition-colors cursor-pointer',
+                isDark
+                  ? 'border-white/15 bg-white/5 text-[#F8F7F4] hover:border-[#A3E635]/50 hover:text-[#A3E635]'
+                  : 'border-zinc-200 bg-zinc-100 text-[#111111] hover:bg-zinc-200'
+              )}
+            >
+              {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+          )}
           {typeof totalTorneios === 'number' && totalTorneios > 0 && (
             <span className="hidden items-center gap-2 rounded-full border border-[#A3E635]/30 bg-[#A3E635]/10 px-3.5 py-1.5 font-mono text-xs font-semibold text-[#A3E635] md:inline-flex">
               <span className="h-2 w-2 rounded-full bg-[#A3E635]" />

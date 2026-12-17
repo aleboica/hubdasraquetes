@@ -25,6 +25,7 @@ interface TorneioCardProps {
   torneio: Torneio;
   previewMode?: boolean;
   onQuickView?: (torneio: Torneio) => void;
+  isDark?: boolean;
 }
 
 function formatDataBR(iso: string | null | undefined): string {
@@ -44,6 +45,7 @@ export function TorneioCard({
   torneio,
   previewMode = false,
   onQuickView,
+  isDark = false,
 }: TorneioCardProps) {
   const estilo = ESPORTE_ESTILOS[torneio.esporte] ?? ESPORTE_ESTILOS['Beach Tennis'];
   const safeInscricaoUrl = sanitizeExternalUrl(torneio.link_inscricao);
@@ -65,6 +67,7 @@ export function TorneioCard({
 
   const categoriasVisiveis = (torneio.categorias ?? []).slice(0, 4);
   const categoriasExtras = Math.max(0, (torneio.categorias?.length ?? 0) - 4);
+  const formatosVisiveis = (torneio.modalidades ?? []).slice(0, 3);
 
   function handleMouseMove(e: MouseEvent<HTMLElement>) {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -77,26 +80,53 @@ export function TorneioCard({
   return (
     <article
       onMouseMove={handleMouseMove}
-      className="spotlight-card group flex h-full flex-col overflow-hidden rounded-2xl text-[#F8F7F4] shadow-lg"
+      className={cn(
+        'spotlight-card group flex h-full flex-col overflow-hidden rounded-2xl border transition-shadow',
+        isDark
+          ? 'border-white/10 text-[#F8F7F4] shadow-lg'
+          : 'border-zinc-200 bg-white text-[#111111] shadow-sm hover:shadow-md',
+        isUltimasVagas && (isDark ? 'ring-1 ring-amber-400/40' : 'ring-1 ring-amber-400')
+      )}
     >
       {/* Corpo principal */}
       <div className="relative z-10 flex flex-1 flex-col p-5 sm:p-6">
         {/* Linha superior: Modalidade + Status de Vagas */}
         <div className="mb-4 flex items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/6 px-3 py-1 text-xs font-semibold text-[#F8F7F4]">
+            <span
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold',
+                isDark
+                  ? 'border-white/12 bg-white/6 text-[#F8F7F4]'
+                  : 'border-zinc-200 bg-zinc-100 text-[#111111]'
+              )}
+            >
               <span className={cn('h-2 w-2 rounded-full', estilo.dot)} />
               {torneio.esporte}
             </span>
 
             {isUltimasVagas ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-200">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-amber-400" />
-                Últimas Vagas
+              <span
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold',
+                  isDark
+                    ? 'border-amber-400/35 bg-amber-500/15 text-amber-200'
+                    : 'border-amber-300 bg-amber-100 text-amber-900'
+                )}
+              >
+                <span className="h-2 w-2 animate-pulse rounded-full bg-amber-500" />
+                Encerrando
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#A3E635]/35 bg-[#A3E635]/12 px-3 py-1 text-xs font-semibold text-[#A3E635]">
-                <span className="h-2 w-2 rounded-full bg-[#A3E635]" />
+              <span
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold',
+                  isDark
+                    ? 'border-[#A3E635]/35 bg-[#A3E635]/12 text-[#A3E635]'
+                    : 'border-[#111111]/15 bg-[#A3E635]/25 text-[#111111]'
+                )}
+              >
+                <span className="h-2 w-2 rounded-full bg-[#111111]" />
                 Inscrições Abertas
               </span>
             )}
@@ -166,19 +196,44 @@ export function TorneioCard({
           </div>
         </div>
 
-        {/* Categorias */}
-        {categoriasVisiveis.length > 0 && (
+        {/* Formatos & Categorias */}
+        {(formatosVisiveis.length > 0 || categoriasVisiveis.length > 0) && (
           <div className="mt-4 flex flex-wrap gap-1.5">
+            {formatosVisiveis.map((fmt) => (
+              <span
+                key={fmt}
+                className={cn(
+                  'rounded-md px-2.5 py-1 text-xs font-semibold',
+                  isDark
+                    ? 'border border-[#A3E635]/30 bg-[#A3E635]/12 text-[#A3E635]'
+                    : 'bg-[#111111] text-[#A3E635]'
+                )}
+              >
+                {fmt}
+              </span>
+            ))}
             {categoriasVisiveis.map((cat) => (
               <span
                 key={cat}
-                className="rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-[#D4D4D8]"
+                className={cn(
+                  'rounded-md border px-2.5 py-1 text-xs font-medium',
+                  isDark
+                    ? 'border-white/10 bg-white/[0.04] text-[#D4D4D8]'
+                    : 'border-zinc-200 bg-zinc-100 text-zinc-800'
+                )}
               >
                 {formatCategoriaPill(cat)}
               </span>
             ))}
             {categoriasExtras > 0 && (
-              <span className="rounded-md border border-white/10 bg-white/[0.03] px-2.5 py-1 text-xs font-medium text-[#A1A1AA]">
+              <span
+                className={cn(
+                  'rounded-md border px-2.5 py-1 text-xs font-medium',
+                  isDark
+                    ? 'border-white/10 bg-white/[0.03] text-[#A1A1AA]'
+                    : 'border-zinc-200 bg-zinc-50 text-zinc-600'
+                )}
+              >
                 +{categoriasExtras}
               </span>
             )}
