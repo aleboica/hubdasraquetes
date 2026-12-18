@@ -561,27 +561,27 @@ export default function HomePage() {
         <img
           src="/assets/video/hero-poster.webp"
           alt="Quadra de esportes de raquete"
-          className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-center opacity-45"
+          className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-center opacity-80 brightness-110"
         />
         <div
-          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0A0A0A]/90 via-[#0A0A0A]/70 to-[#0A0A0A]/45"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0A0A0A]/80 via-[#0A0A0A]/45 to-[#0A0A0A]/15"
           aria-hidden="true"
         />
-        <div className="relative z-10 mx-auto flex max-w-7xl flex-col gap-6 px-4 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
+        <div className="relative z-10 mx-auto flex max-w-7xl flex-col items-start gap-6 px-4 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
           <div className="max-w-2xl space-y-3">
-            <h1 className="font-display text-3xl font-bold tracking-tight text-white sm:text-5xl">
+            <h1 className="font-display text-3xl font-bold tracking-tight text-white drop-shadow-sm sm:text-5xl">
               Todos os torneios de raquete do Brasil em um só lugar.
             </h1>
-            <p className="text-base text-zinc-300 sm:text-lg">
+            <p className="text-base text-zinc-100 drop-shadow-sm sm:text-lg">
               Beach Tennis, Tênis, Padel e Pickleball. Filtre por cidade, data e formato,
               chame sua dupla no WhatsApp e acesse a inscrição oficial.
             </p>
           </div>
-          <div className="hidden shrink-0 md:block">
+          <div className="flex w-full justify-center md:w-auto md:shrink-0 md:justify-end">
             <img
               src="/assets/logo-hr.jpg"
               alt="Hub das Raquetes"
-              className="h-20 w-auto rounded-2xl border border-white/10 shadow-2xl lg:h-24"
+              className="h-24 w-auto select-none object-contain mix-blend-screen drop-shadow-[0_4px_24px_rgba(0,0,0,0.6)] sm:h-28 md:h-36 lg:h-44"
             />
           </div>
         </div>
