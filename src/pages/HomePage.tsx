@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+npm run build
+git add .
+git commit -m "feat: nova identidade visual Hub das Raquetes com cards escuros flutuantes e hero fotografico"
+git push
+npx vercel --prodimport { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Bell,
@@ -556,33 +560,33 @@ export default function HomePage() {
         onToggleTheme={toggleTheme}
       />
 
-      {/* 01 · HERO LIMPO E INSTANTÂNEO (COM LOGO GRANDE DE FUNDO) */}
-      <section
-        className={cn(
-          'relative overflow-hidden border-b pt-24 pb-10 sm:pt-28 sm:pb-14',
-          isDark
-            ? 'border-white/10 bg-[#0A0A0A] text-[#F8F7F4]'
-            : 'border-zinc-200 bg-white text-[#111111]'
-        )}
-      >
+      {/* 01 · HERO FOTOGRÁFICO COMPACTO E ELEGANTE */}
+      <section className="relative overflow-hidden border-b border-zinc-200 bg-[#0A0A0A] pt-24 pb-10 text-[#F8F7F4] sm:pt-28 sm:pb-12">
         <img
-          src="/assets/logo-hr.jpg"
-          alt=""
-          aria-hidden="true"
-          className={cn(
-            'pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-center',
-            isDark ? 'opacity-20' : 'opacity-10'
-          )}
+          src="/assets/video/hero-poster.webp"
+          alt="Quadra de esportes de raquete"
+          className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-center opacity-45"
         />
-        <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="max-w-3xl space-y-3">
-            <h1 className="font-display text-3xl font-bold tracking-tight sm:text-5xl">
+        <div
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0A0A0A]/90 via-[#0A0A0A]/70 to-[#0A0A0A]/45"
+          aria-hidden="true"
+        />
+        <div className="relative z-10 mx-auto flex max-w-7xl flex-col gap-6 px-4 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
+          <div className="max-w-2xl space-y-3">
+            <h1 className="font-display text-3xl font-bold tracking-tight text-white sm:text-5xl">
               Todos os torneios de raquete do Brasil em um só lugar.
             </h1>
-            <p className={cn('text-base sm:text-lg', isDark ? 'text-[#A1A1AA]' : 'text-zinc-600')}>
+            <p className="text-base text-zinc-300 sm:text-lg">
               Beach Tennis, Tênis, Padel e Pickleball. Filtre por cidade, data e formato,
               chame sua dupla no WhatsApp e acesse a inscrição oficial.
             </p>
+          </div>
+          <div className="hidden shrink-0 md:block">
+            <img
+              src="/assets/logo-hr.jpg"
+              alt="Hub das Raquetes"
+              className="h-20 w-auto rounded-2xl border border-white/10 shadow-2xl lg:h-24"
+            />
           </div>
         </div>
       </section>

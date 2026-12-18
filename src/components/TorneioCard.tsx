@@ -81,11 +81,8 @@ export function TorneioCard({
     <article
       onMouseMove={handleMouseMove}
       className={cn(
-        'spotlight-card group flex h-full flex-col overflow-hidden rounded-2xl border transition-shadow',
-        isDark
-          ? 'border-white/10 text-[#F8F7F4] shadow-lg'
-          : 'border-zinc-200 bg-white text-[#111111] shadow-sm hover:shadow-md',
-        isUltimasVagas && (isDark ? 'ring-1 ring-amber-400/40' : 'ring-1 ring-amber-400')
+        'spotlight-card group flex h-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#141417] text-[#F8F7F4] shadow-lg transition-all duration-200 hover:-translate-y-1 hover:bg-[#1B1B1F] hover:shadow-2xl',
+        isUltimasVagas && 'ring-1 ring-amber-400/50'
       )}
     >
       {/* Corpo principal */}
