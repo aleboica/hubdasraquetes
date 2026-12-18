@@ -1,8 +1,4 @@
-npm run build
-git add .
-git commit -m "feat: nova identidade visual Hub das Raquetes com cards escuros flutuantes e hero fotografico"
-git push
-npx vercel --prodimport { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Bell,
