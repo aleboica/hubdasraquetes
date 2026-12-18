@@ -99,6 +99,44 @@ const REGIOES_SP: { id: Exclude<RegiaoSP, ''>; label: string }[] = [
   { id: 'interior', label: 'Interior' },
 ];
 
+const ZONAS_SP = [
+  'Todas as zonas',
+  'Zona Norte',
+  'Zona Sul',
+  'Zona Leste',
+  'Zona Oeste',
+  'Centro',
+] as const;
+
+const BAIRROS_POR_ZONA_SP: Record<Exclude<(typeof ZONAS_SP)[number], 'Todas as zonas'>, string[]> = {
+  'Zona Norte': [
+    'santana', 'tucuruvi', 'casa verde', 'vila maria', 'freguesia do o', 'jaragua',
+    'limao', 'cachoeirinha', 'tremembe', 'pirituba', 'perus', 'parque sao domingos',
+    'zona norte',
+  ],
+  'Zona Sul': [
+    'moema', 'vila mariana', 'itaim bibi', 'brooklin', 'campo belo', 'santo amaro',
+    'morumbi', 'interlagos', 'ipiranga', 'jabaquara', 'saude', 'vila olimpia',
+    'chacara flora', 'socorro', 'cidade dutra', 'grajau', 'jardim sao luis',
+    'campo limpo', 'vila andrade', 'zona sul',
+  ],
+  'Zona Leste': [
+    'tatuape', 'mooca', 'analia franco', 'penha', 'itaquera', 'vila prudente',
+    'sapopemba', 'sao mateus', 'aricanduva', 'vila matilde', 'carrao', 'agua rasa',
+    'belem', 'ermelino matarazzo', 'sao miguel', 'itaim paulista', 'guaianases',
+    'zona leste',
+  ],
+  'Zona Oeste': [
+    'pinheiros', 'perdizes', 'lapa', 'pompeia', 'barra funda', 'butanta',
+    'jaguare', 'vila leopoldina', 'alto de pinheiros', 'jardim paulista',
+    'sumare', 'rio pequeno', 'raposo tavares', 'vila sonia', 'zona oeste',
+  ],
+  Centro: [
+    'centro', 'bela vista', 'consolacao', 'higienopolis', 'republica', 'liberdade',
+    'santa cecilia', 'cambuci', 'aclimacao', 'bom retiro', 'bras', 'pari',
+  ],
+};
+
 const NOME_ESTADO_POR_UF = new Map(
   ESTADOS_BRASIL.map((e) => [e.uf.toUpperCase(), e.nome])
 );
@@ -164,6 +202,7 @@ export default function HomePage() {
     return searchParams.get('cidade') || searchParams.get('busca') ? '' : ESTADO_PADRAO;
   });
   const [regiaoFiltro, setRegiaoFiltro] = useState<RegiaoSP>('');
+  const [zonaSpFiltro, setZonaSpFiltro] = useState<string>('Todas as zonas');
   const [plataformaFiltro, setPlataformaFiltro] = useState('');
   const [visualizacao, setVisualizacao] = useState<'grid' | 'calendario'>('grid');
   const [limiteCards, setLimiteCards] = useState(18);
@@ -327,6 +366,20 @@ export default function HomePage() {
       ) {
         return false;
       }
+      if (
+        estadoFiltro === ESTADO_PADRAO &&
+        regiaoFiltro === 'capital' &&
+        zonaSpFiltro !== 'Todas as zonas'
+      ) {
+        const bairros =
+          BAIRROS_POR_ZONA_SP[zonaSpFiltro as Exclude<(typeof ZONAS_SP)[number], 'Todas as zonas'>];
+        if (bairros) {
+          const textoLocal = normalizarBusca(
+            `${t.endereco || ''} ${t.local_nome || ''} ${t.titulo || ''}`
+          );
+          if (!bairros.some((b) => textoLocal.includes(b))) return false;
+        }
+      }
       if (plataformaFiltro && t.plataforma_origem !== plataformaFiltro) return false;
 
       if (termoNome) {
@@ -411,6 +464,7 @@ export default function HomePage() {
     formatoFiltro,
     estadoFiltro,
     regiaoFiltro,
+    zonaSpFiltro,
     plataformaFiltro,
   ]);
 
@@ -425,6 +479,7 @@ export default function HomePage() {
     formatoFiltro !== 'Todos' ||
     estadoFiltro !== ESTADO_PADRAO ||
     Boolean(regiaoFiltro) ||
+    (estadoFiltro === ESTADO_PADRAO && regiaoFiltro === 'capital' && zonaSpFiltro !== 'Todas as zonas') ||
     Boolean(plataformaFiltro);
 
   function limparFiltros() {
@@ -432,6 +487,7 @@ export default function HomePage() {
     setEsporteFiltro('Todos');
     setOndeFiltro('');
     setRegiaoFiltro('');
+    setZonaSpFiltro('Todas as zonas');
     setPeriodoFiltro('todos');
     setDataDe('');
     setDataAte('');
@@ -533,6 +589,7 @@ export default function HomePage() {
     setEsporteFiltro('Todos');
     setOndeFiltro('');
     setRegiaoFiltro('');
+    setZonaSpFiltro('Todas as zonas');
     setPeriodoFiltro('todos');
     setDataDe('');
     setDataAte('');
@@ -661,8 +718,8 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* 4 Cards Interativos de Modalidade com Contagem Real */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+          {/* 4 Seletores Compactos de Modalidade */}
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
             {ESPORTES.map((esp) => {
               const active = esporteFiltro === esp;
               const estilo = ESPORTE_ESTILOS[esp];
@@ -673,35 +730,35 @@ export default function HomePage() {
                   type="button"
                   onClick={() => setEsporteFiltro(active ? 'Todos' : esp)}
                   className={cn(
-                    'group flex flex-col items-start justify-between rounded-2xl border p-4 text-left transition-all duration-200 sm:p-5 cursor-pointer',
+                    'group flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left transition-all duration-200 cursor-pointer',
                     active
-                      ? 'border-[#A3E635] bg-[#A3E635]/12'
+                      ? 'border-[#A3E635] bg-[#A3E635]/15'
                       : 'border-white/10 bg-[#18181B] hover:border-white/25'
                   )}
                 >
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <span className={cn('h-2.5 w-2.5 rounded-full', estilo.dot)} />
-                    <span
-                      className={cn(
-                        'font-mono text-xs font-semibold sm:text-sm',
-                        active ? 'text-[#A3E635]' : 'text-[#A1A1AA]'
-                      )}
-                    >
-                      {loading ? '--' : `${count} ${count === 1 ? 'etapa' : 'etapas'}`}
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', estilo.dot)} />
+                    <span className="truncate font-display text-sm font-bold tracking-tight text-[#F8F7F4] sm:text-base">
+                      {esp}
                     </span>
                   </div>
-                  <span className="mt-3 font-display text-lg font-bold tracking-tight text-[#F8F7F4] sm:text-xl">
-                    {esp}
+                  <span
+                    className={cn(
+                      'shrink-0 font-mono text-xs font-semibold',
+                      active ? 'text-[#A3E635]' : 'text-[#A1A1AA]'
+                    )}
+                  >
+                    {loading ? '--' : count}
                   </span>
                 </button>
               );
             })}
           </div>
 
-          {/* Barra de Busca Editorial & Enxuta (Estado primeiro com SP padrão + Região SP + Nome + Data c/ Personalizado + Categoria) */}
+          {/* Barra de Busca Editorial & Enxuta */}
           <form
             onSubmit={handleSearchSubmit}
-            className="space-y-3 rounded-2xl border border-white/12 bg-[#18181B] p-4 shadow-2xl shadow-black/40 sm:rounded-3xl sm:p-5"
+            className="space-y-2.5 rounded-2xl border border-white/12 bg-[#18181B] p-3.5 shadow-xl shadow-black/30 sm:p-4"
           >
             {/* Linha 1: Estado (SP primeiro e padrão) -> Região/Cidade -> Nome do torneio -> Buscar */}
             <div className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-stretch">
@@ -846,13 +903,39 @@ export default function HomePage() {
               </div>
             </div>
 
-            {/* Linha 2: Data (com intervalo Personalizado de/até) e Categoria — sem duplicar Esporte e sem Plataforma */}
+            {estadoFiltro === ESTADO_PADRAO && regiaoFiltro === 'capital' && (
+              <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-2.5">
+                <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                  Zona de SP:
+                </span>
+                {ZONAS_SP.map((zona) => {
+                  const ativo = zonaSpFiltro === zona;
+                  return (
+                    <button
+                      key={zona}
+                      type="button"
+                      onClick={() => setZonaSpFiltro(zona)}
+                      className={cn(
+                        'rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer',
+                        ativo
+                          ? 'border-[#A3E635] bg-[#A3E635] text-[#0A0A0A]'
+                          : 'border-white/12 bg-[#0A0A0A]/60 text-[#D4D4D8] hover:border-white/25'
+                      )}
+                    >
+                      {zona}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Linha 2: Filtros Avançados (Data/período, Categoria, Formato) distribuídos uniformemente */}
             <div
               className={cn(
-                'grid grid-cols-1 gap-2.5 border-t border-white/10 pt-3',
+                'grid grid-cols-1 gap-2.5 border-t border-white/10 pt-2.5',
                 periodoFiltro === 'personalizado'
-                  ? 'sm:grid-cols-2 lg:grid-cols-4'
-                  : 'sm:grid-cols-2'
+                  ? 'sm:grid-cols-2 lg:grid-cols-5'
+                  : 'sm:grid-cols-3'
               )}
             >
               <div className="relative">
@@ -1167,7 +1250,7 @@ export default function HomePage() {
             </div>
           ) : visualizacao === 'grid' ? (
             <div className="space-y-6">
-              <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {torneiosFiltrados.slice(0, limiteCards).map((torneio) => (
                   <TorneioCard
                     key={torneio.id}
