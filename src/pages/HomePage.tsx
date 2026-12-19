@@ -43,6 +43,7 @@ import { ComoFuncionaSection } from '@/components/ComoFuncionaSection';
 import { RadarAlertasSection } from '@/components/RadarAlertasSection';
 import { OrganizadoresSection } from '@/components/OrganizadoresSection';
 import { RodapeLegal } from '@/components/RodapeLegal';
+import { DestaqueSemana } from '@/components/DestaqueSemana';
 import { QuemSomosSection } from '@/components/QuemSomosSection';
 import { ConviteIaTorneioPanel } from '@/components/AssistenteGeminiSection';
 import { Logo } from '@/components/Logo';
@@ -456,6 +457,47 @@ export default function HomePage() {
     };
   }, [torneios, estadoFiltro]);
 
+  // Destaque da semana: torneio da capital paulista, inscrição aberta e
+  // data vigente, escolhido deterministicamente pela semana ISO (mesmo
+  // torneio para todo mundo na semana, troca na seguinte). Entre os mais
+  // completos (arena/endereço, categorias, premiação, imagem).
+  const torneioDestaque = useMemo(() => {
+    const today = hojeSaoPaulo();
+    const elegiveis = torneios.filter((t) => {
+      if (t.estado !== ESTADO_PADRAO) return false;
+      if (classificarCidadeSP(t.cidade) !== 'capital') return false;
+      const fim = t.data_fim ? parseLocalDate(t.data_fim) : parseLocalDate(t.data_inicio);
+      if (fim < today) return false;
+      if (t.prazo_inscricao && parseLocalDate(t.prazo_inscricao) < today) return false;
+      return true;
+    });
+    if (elegiveis.length === 0) return null;
+    const completude = (t: Torneio) =>
+      (t.local_nome && t.local_nome.trim().toLowerCase() !== 'são paulo - sp' ? 2 : 0) +
+      (t.endereco ? 2 : 0) +
+      Math.min(t.categorias?.length ?? 0, 4) +
+      (t.premiacao ? 2 : 0) +
+      (t.imagem_url ? 2 : 0) +
+      (t.prazo_inscricao ? 1 : 0);
+    const pool = [...elegiveis]
+      .sort(
+        (a, b) =>
+          completude(b) - completude(a) ||
+          a.data_inicio.localeCompare(b.data_inicio) ||
+          a.id.localeCompare(b.id)
+      )
+      .slice(0, 12);
+    // Semana ISO em America/Sao_Paulo (hojeSaoPaulo já é a data local).
+    const quinta = new Date(today);
+    quinta.setDate(today.getDate() + 4 - (today.getDay() || 7));
+    const inicioAno = new Date(quinta.getFullYear(), 0, 1);
+    const semana = Math.ceil(((quinta.getTime() - inicioAno.getTime()) / 86_400_000 + 1) / 7);
+    const seed = `${quinta.getFullYear()}-W${semana}`;
+    let hash = 0;
+    for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+    return pool[hash % pool.length];
+  }, [torneios]);
+
   const torneiosFiltrados = useMemo(() => {
     const termoNome = normalizarBusca(nomeFiltro);
     const termoOnde = normalizarBusca(ondeFiltro);
@@ -802,7 +844,10 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 02 · CALENDÁRIO & VITRINE INTERATIVA DE TORNEIOS */}
+      {torneioDestaque && (
+        <DestaqueSemana torneio={torneioDestaque} hoje={hojeSaoPaulo()} isDark={isDark} />
+      )}
+
       <main
         id="torneios"
         className={cn(
