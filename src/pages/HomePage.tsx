@@ -619,27 +619,6 @@ export default function HomePage() {
               Beach Tennis, Tênis, Padel e Pickleball. Filtre por cidade, data e formato,
               chame sua dupla no WhatsApp e acesse a inscrição oficial.
             </p>
-            <div className="flex flex-wrap items-center gap-2.5 pt-2">
-              <a
-                href="#torneios"
-                className="inline-flex h-11 items-center gap-2 rounded-full bg-[#A3E635] px-5 text-sm font-bold text-[#0A0A0A] transition-colors hover:bg-[#84CC16]"
-              >
-                <Search className="h-4 w-4" />
-                Ver torneios
-              </a>
-              <a
-                href="#organizadores"
-                className="inline-flex h-11 items-center rounded-full border border-white/25 bg-white/10 px-5 text-sm font-semibold text-[#F8F7F4] backdrop-blur-sm transition-colors hover:bg-white/20"
-              >
-                Divulgar meu torneio
-              </a>
-              {!loading && metricas.totalAtivos > 0 && (
-                <span className="inline-flex items-center gap-2 rounded-full border border-[#A3E635]/40 bg-[#0A0A0A]/60 px-3.5 py-1.5 font-mono text-xs font-semibold text-[#A3E635]">
-                  <span className="h-2 w-2 rounded-full bg-[#A3E635]" />
-                  {metricas.totalAtivos} etapas abertas · atualizado diariamente
-                </span>
-              )}
-            </div>
           </div>
           <div className="flex w-full justify-center md:w-auto md:shrink-0 md:justify-end">
             <img
