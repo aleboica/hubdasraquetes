@@ -85,7 +85,7 @@ export function ContatoSection() {
   return (
     <section
       id="contato"
-      className="relative isolate overflow-hidden bg-[#0B1F1A] px-4 py-20 text-white sm:px-6 sm:py-24 lg:px-8"
+      className="tema-fixo-escuro relative isolate overflow-hidden bg-[#0B1F1A] px-4 py-20 text-white sm:px-6 sm:py-24 lg:px-8"
       aria-labelledby="contato-titulo"
     >
       {/* Arte editorial fundida ao fundo #0B1F1A sem cantos nem bordas */}

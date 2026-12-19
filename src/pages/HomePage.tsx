@@ -663,13 +663,28 @@ export default function HomePage() {
           {/* Cabeçalho da Seção 02 */}
           <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
             <div>
-              <span className="inline-flex items-center gap-2 font-mono text-xs font-semibold tracking-[0.22em] text-[#A3E635] uppercase sm:text-sm">
+              <span
+                className={cn(
+                  'inline-flex items-center gap-2 font-mono text-xs font-semibold tracking-[0.22em] uppercase sm:text-sm',
+                  isDark ? 'text-[#A3E635]' : 'text-[#3E7C0F]'
+                )}
+              >
                 02 · Calendário & Vitrine Interativa
               </span>
-              <h2 className="mt-2.5 text-3xl font-bold tracking-[-0.025em] text-[#F8F7F4] sm:text-5xl">
+              <h2
+                className={cn(
+                  'mt-2.5 text-3xl font-bold tracking-[-0.025em] sm:text-5xl',
+                  isDark ? 'text-[#F8F7F4]' : 'text-[#10231B]'
+                )}
+              >
                 Torneios com inscrições abertas
               </h2>
-              <p className="mt-2.5 max-w-2xl text-base leading-relaxed text-[#A1A1AA] sm:text-lg">
+              <p
+                className={cn(
+                  'mt-2.5 max-w-2xl text-base leading-relaxed sm:text-lg',
+                  isDark ? 'text-[#A1A1AA]' : 'text-[#4C5F55]'
+                )}
+              >
                 Calendário público atualizado diariamente. Busque pelo nome do torneio, cidade ou
                 estado, chame sua dupla no WhatsApp e acesse a inscrição oficial.
               </p>
@@ -686,7 +701,9 @@ export default function HomePage() {
                     'inline-flex h-11 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition-all cursor-pointer',
                     periodoFiltro === 'proximos_7'
                       ? 'border-[#A3E635] bg-[#A3E635]/15 text-[#A3E635]'
-                      : 'border-white/12 bg-[#18181B] text-[#F8F7F4] hover:border-white/25'
+                      : isDark
+                        ? 'border-white/12 bg-[#18181B] text-[#F8F7F4] hover:border-white/25'
+                        : 'border-[#10231B]/15 bg-white text-[#10231B] hover:border-[#10231B]/30'
                   )}
                 >
                   <Flame className="h-4 w-4 text-[#A3E635]" />
@@ -694,7 +711,14 @@ export default function HomePage() {
                 </button>
               )}
 
-              <div className="inline-flex rounded-xl border border-white/12 bg-[#18181B] p-1">
+              <div
+                className={cn(
+                  'inline-flex rounded-xl border p-1',
+                  isDark
+                    ? 'border-white/12 bg-[#18181B]'
+                    : 'border-[#10231B]/15 bg-white'
+                )}
+              >
                 <button
                   type="button"
                   onClick={() => setVisualizacao('grid')}
@@ -702,7 +726,9 @@ export default function HomePage() {
                     'inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors cursor-pointer',
                     visualizacao === 'grid'
                       ? 'bg-[#A3E635] text-[#0A0A0A]'
-                      : 'text-[#A1A1AA] hover:text-[#F8F7F4]'
+                      : isDark
+                        ? 'text-[#A1A1AA] hover:text-[#F8F7F4]'
+                        : 'text-[#4C5F55] hover:text-[#10231B]'
                   )}
                 >
                   <LayoutGrid className="h-4 w-4" />
@@ -715,7 +741,9 @@ export default function HomePage() {
                     'inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors cursor-pointer',
                     visualizacao === 'calendario'
                       ? 'bg-[#A3E635] text-[#0A0A0A]'
-                      : 'text-[#A1A1AA] hover:text-[#F8F7F4]'
+                      : isDark
+                        ? 'text-[#A1A1AA] hover:text-[#F8F7F4]'
+                        : 'text-[#4C5F55] hover:text-[#10231B]'
                   )}
                 >
                   <CalendarDays className="h-4 w-4" />
@@ -740,19 +768,32 @@ export default function HomePage() {
                     'group flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left transition-all duration-200 cursor-pointer',
                     active
                       ? 'border-[#A3E635] bg-[#A3E635]/15'
-                      : 'border-white/10 bg-[#18181B] hover:border-white/25'
+                      : isDark
+                        ? 'border-white/10 bg-[#18181B] hover:border-white/25'
+                        : 'border-[#10231B]/12 bg-white hover:border-[#10231B]/30'
                   )}
                 >
                   <div className="flex min-w-0 items-center gap-2">
                     <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', estilo.dot)} />
-                    <span className="truncate font-display text-sm font-bold tracking-tight text-[#F8F7F4] sm:text-base">
+                    <span
+                      className={cn(
+                        'truncate font-display text-sm font-bold tracking-tight sm:text-base',
+                        isDark ? 'text-[#F8F7F4]' : 'text-[#10231B]'
+                      )}
+                    >
                       {esp}
                     </span>
                   </div>
                   <span
                     className={cn(
                       'shrink-0 font-mono text-xs font-semibold',
-                      active ? 'text-[#A3E635]' : 'text-[#A1A1AA]'
+                      active
+                        ? isDark
+                          ? 'text-[#A3E635]'
+                          : 'text-[#3E7C0F]'
+                        : isDark
+                          ? 'text-[#A1A1AA]'
+                          : 'text-[#5F7166]'
                     )}
                   >
                     {loading ? '--' : count}
@@ -1076,8 +1117,20 @@ export default function HomePage() {
           {/* Lugares já procurados (só aparece após o usuário buscar algum lugar/estado — nenhum estado pré-exposto) */}
           <div id="resultados-torneios" className="space-y-3">
             {lugaresProcurados.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-[#18181B]/70 px-4 py-3">
-                <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#A1A1AA]">
+              <div
+                className={cn(
+                  'flex flex-wrap items-center gap-2 rounded-2xl border px-4 py-3',
+                  isDark
+                    ? 'border-white/10 bg-[#18181B]/70'
+                    : 'border-[#10231B]/12 bg-white/80'
+                )}
+              >
+                <span
+                  className={cn(
+                    'inline-flex items-center gap-1.5 text-sm font-semibold',
+                    isDark ? 'text-[#A1A1AA]' : 'text-[#4C5F55]'
+                  )}
+                >
                   <History className="h-4 w-4 text-[#A3E635]" />
                   Lugares procurados:
                 </span>
@@ -1101,7 +1154,9 @@ export default function HomePage() {
                           'inline-flex items-center rounded-full border text-sm font-medium transition-all',
                           ativo
                             ? 'border-[#A3E635] bg-[#A3E635]/15 text-[#A3E635]'
-                            : 'border-white/12 bg-[#0A0A0A]/80 text-[#E4E4E7] hover:border-white/30'
+                            : isDark
+                              ? 'border-white/12 bg-[#0A0A0A]/80 text-[#E4E4E7] hover:border-white/30'
+                              : 'border-[#10231B]/15 bg-[#EDF2E9] text-[#10231B] hover:border-[#10231B]/30'
                         )}
                       >
                         <button
@@ -1116,7 +1171,12 @@ export default function HomePage() {
                           type="button"
                           onClick={() => removerLugarProcurado(lugar.id)}
                           aria-label={`Remover ${lugar.label} dos lugares procurados`}
-                          className="rounded-full p-1.5 text-[#A1A1AA] transition-colors hover:text-[#F8F7F4] cursor-pointer"
+                          className={cn(
+                            'rounded-full p-1.5 transition-colors cursor-pointer',
+                            isDark
+                              ? 'text-[#A1A1AA] hover:text-[#F8F7F4]'
+                              : 'text-[#5F7166] hover:text-[#10231B]'
+                          )}
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>
@@ -1128,7 +1188,12 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={limparHistoricoLugares}
-                  className="ml-auto text-xs font-medium text-[#A1A1AA] transition-colors hover:text-[#F8F7F4] cursor-pointer"
+                  className={cn(
+                    'ml-auto text-xs font-medium transition-colors cursor-pointer',
+                    isDark
+                      ? 'text-[#A1A1AA] hover:text-[#F8F7F4]'
+                      : 'text-[#4C5F55] hover:text-[#10231B]'
+                  )}
                 >
                   Limpar histórico
                 </button>
@@ -1139,9 +1204,19 @@ export default function HomePage() {
             {!loading && !loadError && (
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-medium text-[#A1A1AA] sm:text-base">
+                  <p
+                    className={cn(
+                      'text-sm font-medium sm:text-base',
+                      isDark ? 'text-[#A1A1AA]' : 'text-[#4C5F55]'
+                    )}
+                  >
                     Mostrando{' '}
-                    <strong className="font-semibold text-[#F8F7F4]">
+                    <strong
+                      className={cn(
+                        'font-semibold',
+                        isDark ? 'text-[#F8F7F4]' : 'text-[#10231B]'
+                      )}
+                    >
                       {torneiosFiltrados.length}
                     </strong>{' '}
                     {torneiosFiltrados.length === 1 ? 'torneio' : 'torneios'}
@@ -1157,7 +1232,12 @@ export default function HomePage() {
                     <button
                       type="button"
                       onClick={() => setPlataformaFiltro('')}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[#A3E635]/40 bg-[#A3E635]/12 px-3 py-1 text-xs font-semibold text-[#A3E635] hover:bg-[#A3E635]/20 cursor-pointer"
+                      className={cn(
+                      'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold cursor-pointer',
+                      isDark
+                        ? 'border-[#A3E635]/40 bg-[#A3E635]/12 text-[#A3E635] hover:bg-[#A3E635]/20'
+                        : 'border-[#3E7C0F]/40 bg-[#A3E635]/20 text-[#2F5D0B] hover:bg-[#A3E635]/30'
+                    )}
                     >
                       Via {plataformaFiltro}
                       <X className="h-3 w-3" />
@@ -1170,7 +1250,12 @@ export default function HomePage() {
                     <button
                       type="button"
                       onClick={() => handleSelecionarEstado('')}
-                      className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/12 bg-white/5 px-3.5 text-xs font-semibold text-[#D4D4D8] transition-colors hover:border-white/25 hover:text-[#F8F7F4] cursor-pointer"
+                      className={cn(
+                        'inline-flex h-10 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition-colors cursor-pointer',
+                        isDark
+                          ? 'border-white/12 bg-white/5 text-[#D4D4D8] hover:border-white/25 hover:text-[#F8F7F4]'
+                          : 'border-[#10231B]/18 bg-white text-[#10231B] hover:border-[#10231B]/35'
+                      )}
                     >
                       Ver todo o Brasil
                     </button>
@@ -1179,7 +1264,12 @@ export default function HomePage() {
                     <button
                       type="button"
                       onClick={limparFiltros}
-                      className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/15 bg-white/6 px-4 text-sm font-semibold text-[#A3E635] transition-colors hover:bg-white/12 cursor-pointer"
+                      className={cn(
+                        'inline-flex h-10 items-center gap-1.5 rounded-xl border px-4 text-sm font-semibold transition-colors cursor-pointer',
+                        isDark
+                          ? 'border-white/15 bg-white/6 text-[#A3E635] hover:bg-white/12'
+                          : 'border-[#3E7C0F]/35 bg-[#A3E635]/20 text-[#2F5D0B] hover:bg-[#A3E635]/30'
+                      )}
                     >
                       <RotateCcw className="h-4 w-4" />
                       Limpar filtros
@@ -1222,14 +1312,31 @@ export default function HomePage() {
               ))}
             </div>
           ) : torneiosFiltrados.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-white/15 bg-[#18181B]/70 px-6 py-14 text-center">
+            <div
+              className={cn(
+                'flex flex-col items-center justify-center rounded-3xl border border-dashed px-6 py-14 text-center',
+                isDark
+                  ? 'border-white/15 bg-[#18181B]/70'
+                  : 'border-[#10231B]/20 bg-white/80'
+              )}
+            >
               <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/6 text-[#A3E635]">
                 <Calendar className="h-6 w-6" />
               </div>
-              <h3 className="text-lg font-bold text-[#F8F7F4]">
+              <h3
+                className={cn(
+                  'text-lg font-bold',
+                  isDark ? 'text-[#F8F7F4]' : 'text-[#10231B]'
+                )}
+              >
                 Nenhum torneio encontrado no calendário com esses filtros
               </h3>
-              <p className="mt-1 max-w-lg text-sm text-[#A1A1AA]">
+              <p
+                className={cn(
+                  'mt-1 max-w-lg text-sm',
+                  isDark ? 'text-[#A1A1AA]' : 'text-[#4C5F55]'
+                )}
+              >
                 Tente ajustar os filtros de busca ou limpe os filtros para ver todas as etapas abertas.
               </p>
               <div className="mt-5 flex flex-wrap justify-center gap-2.5">
@@ -1238,7 +1345,11 @@ export default function HomePage() {
                     type="button"
                     variant="outline"
                     onClick={limparFiltros}
-                    className="border-white/18 bg-white/5 text-[#F8F7F4] hover:bg-white/12 hover:text-[#F8F7F4]"
+                    className={cn(
+                      isDark
+                        ? 'border-white/18 bg-white/5 text-[#F8F7F4] hover:bg-white/12 hover:text-[#F8F7F4]'
+                        : 'border-[#10231B]/20 bg-white text-[#10231B] hover:bg-[#EDF2E9] hover:text-[#10231B]'
+                    )}
                   >
                     <RotateCcw className="h-4 w-4" />
                     Limpar filtros
@@ -1247,7 +1358,11 @@ export default function HomePage() {
                 <a href="#alertas">
                   <Button
                     variant="outline"
-                    className="border-white/18 bg-white/5 text-[#F8F7F4] hover:bg-white/12 hover:text-[#F8F7F4]"
+                    className={cn(
+                      isDark
+                        ? 'border-white/18 bg-white/5 text-[#F8F7F4] hover:bg-white/12 hover:text-[#F8F7F4]'
+                        : 'border-[#10231B]/20 bg-white text-[#10231B] hover:bg-[#EDF2E9] hover:text-[#10231B]'
+                    )}
                   >
                     <Bell className="h-4 w-4 text-[#A3E635]" />
                     Ativar alerta de vagas
@@ -1281,7 +1396,12 @@ export default function HomePage() {
                   <button
                     type="button"
                     onClick={() => setLimiteCards(torneiosFiltrados.length)}
-                    className="inline-flex h-11 items-center rounded-full border border-white/15 bg-[#18181B] px-5 text-xs font-semibold text-[#D4D4D8] transition-colors hover:border-white/30 hover:text-[#F8F7F4] cursor-pointer"
+                    className={cn(
+                      'inline-flex h-11 items-center rounded-full border px-5 text-xs font-semibold transition-colors cursor-pointer',
+                      isDark
+                        ? 'border-white/15 bg-[#18181B] text-[#D4D4D8] hover:border-white/30 hover:text-[#F8F7F4]'
+                        : 'border-[#10231B]/18 bg-white text-[#10231B] hover:border-[#10231B]/35'
+                    )}
                   >
                     Ver todos ({torneiosFiltrados.length})
                   </button>

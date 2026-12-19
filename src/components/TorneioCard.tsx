@@ -275,15 +275,15 @@ export function TorneioCard({
             onClick={() => {
               if (!previewMode) void trackWhatsAppShare(torneio.id);
             }}
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-sm font-semibold text-[#F8F7F4] transition-colors hover:border-white/30 hover:bg-white/10"
+            className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-white/15 bg-white/5 px-2 text-[13px] font-semibold whitespace-nowrap xl:text-sm text-[#F8F7F4] transition-colors hover:border-white/30 hover:bg-white/10"
           >
             <MessageCircle className="h-4 w-4 shrink-0 text-[#A3E635]" />
-            <span className="truncate">Chamar Dupla</span>
+            <span>Chamar Dupla</span>
           </a>
 
           {previewMode ? (
-            <span className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#A3E635] px-3 text-sm font-bold text-[#0A0A0A]">
-              <span className="truncate">Inscrever-se</span>
+            <span className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-[#A3E635] px-2 text-[13px] font-bold whitespace-nowrap xl:text-sm text-[#0A0A0A]">
+              <span>Inscrever-se</span>
               <ExternalLink className="h-4 w-4 shrink-0" />
             </span>
           ) : safeInscricaoUrl ? (
@@ -292,17 +292,17 @@ export function TorneioCard({
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => void trackInscricaoClick(torneio.id)}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#A3E635] px-3 text-sm font-bold text-[#0A0A0A] transition-colors hover:bg-[#84CC16]"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-[#A3E635] px-2 text-[13px] font-bold whitespace-nowrap xl:text-sm text-[#0A0A0A] transition-colors hover:bg-[#84CC16]"
             >
-              <span className="truncate">Inscrever-se</span>
+              <span>Inscrever-se</span>
               <ExternalLink className="h-4 w-4 shrink-0" />
             </a>
           ) : (
             <Link
               to={`/torneio/${torneio.id}`}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#A3E635] px-3 text-sm font-bold text-[#0A0A0A] transition-colors hover:bg-[#84CC16]"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-[#A3E635] px-2 text-[13px] font-bold whitespace-nowrap xl:text-sm text-[#0A0A0A] transition-colors hover:bg-[#84CC16]"
             >
-              <span className="truncate">Ver informações</span>
+              <span>Ver informações</span>
               <ArrowRight className="h-4 w-4 shrink-0" />
             </Link>
           )}

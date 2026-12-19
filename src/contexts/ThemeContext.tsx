@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { ThemeContext, type Tema, type ThemeContextValue } from './theme-context';
 
 // Mesma chave já usada pelo site, para não perder a escolha de quem já visitou.
@@ -27,11 +27,15 @@ function aplicarTema(tema: Tema) {
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [tema, setTemaState] = useState<Tema>(temaInicial);
 
-  useEffect(() => {
+  // Layout effect: data-theme acompanha o estado antes da pintura, para o
+  // CSS por tema nunca ficar dessincronizado das classes condicionais.
+  useLayoutEffect(() => {
     aplicarTema(tema);
   }, [tema]);
 
   const setTema = useCallback((novo: Tema) => {
+    // Aplica já no clique, sem esperar o próximo render.
+    aplicarTema(novo);
     setTemaState(novo);
     try {
       window.localStorage.setItem(STORAGE_KEY, novo === 'noite' ? 'dark' : 'light');

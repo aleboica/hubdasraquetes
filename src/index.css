@@ -355,10 +355,16 @@
 :root[data-theme="dia"] .text-\[\#d9f99d\] { color: var(--acento-forte); }
 :root[data-theme="dia"] .text-\[\#ECFCCB\] { color: var(--acento-forte); }
 :root[data-theme="dia"] .text-white { color: var(--texto); }
+:root[data-theme="dia"] .text-white\/30,
 :root[data-theme="dia"] .text-white\/35,
 :root[data-theme="dia"] .text-white\/40,
 :root[data-theme="dia"] .text-white\/45,
 :root[data-theme="dia"] .text-white\/50 { color: var(--texto-fraco); }
+:root[data-theme="dia"] .placeholder\:text-white\/30::placeholder,
+:root[data-theme="dia"] .placeholder\:text-white\/35::placeholder,
+:root[data-theme="dia"] .placeholder\:text-white\/40::placeholder { color: var(--texto-fraco); }
+:root[data-theme="dia"] .\[\&\>option\]\:bg-\[\#18181B\] > option { background-color: #ffffff; }
+:root[data-theme="dia"] .\[\&\>option\]\:text-\[\#F8F7F4\] > option { color: var(--texto); }
 :root[data-theme="dia"] .text-red-200 { color: #b91c1c; }
 :root[data-theme="dia"] .text-amber-200 { color: #92400e; }
 
