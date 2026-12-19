@@ -21,7 +21,12 @@ export function Logo({ className, size = 'md', light = true, logoSrc = '/assets/
         <img
           src={logoSrc}
           alt="Hub das Raquetes"
-          className={cn('w-auto rounded-lg object-contain', sizes.img)}
+          className={cn(
+            'w-auto rounded-lg object-contain',
+            sizes.img,
+            // No tema Dia o logo (fundo preto) vira um bloco escuro com acabamento
+            !light && 'shadow-sm ring-1 ring-black/15'
+          )}
         />
       </div>
     );

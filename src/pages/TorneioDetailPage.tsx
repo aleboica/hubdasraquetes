@@ -15,6 +15,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import { useToast } from '@/contexts/ToastContext';
+import { useTheme } from '@/contexts/theme-context';
 import { neon } from '@/lib/neon';
 import { ESPORTE_ESTILOS } from '@/lib/constants';
 import {
@@ -34,6 +35,7 @@ import { Button } from '@/components/ui/button';
 export default function TorneioDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { showToast } = useToast();
+  const { isDark, toggleTheme } = useTheme();
 
   const [torneio, setTorneio] = useState<Torneio | null>(null);
   const [relacionados, setRelacionados] = useState<Torneio[]>([]);
@@ -119,7 +121,7 @@ export default function TorneioDetailPage() {
   if (loading) {
     return (
       <div className="min-h-[100dvh] bg-[#0A0A0A] text-[#F8F7F4]">
-        <Navbar />
+        <Navbar isDark={isDark} onToggleTheme={toggleTheme} />
         <main className="mx-auto flex max-w-6xl items-center justify-center px-4 py-32">
           <Loader2 className="h-8 w-8 animate-spin text-[#A3E635]" />
         </main>
@@ -130,7 +132,7 @@ export default function TorneioDetailPage() {
   if (notFound || !torneio) {
     return (
       <div className="min-h-[100dvh] bg-[#0A0A0A] text-[#F8F7F4]">
-        <Navbar />
+        <Navbar isDark={isDark} onToggleTheme={toggleTheme} />
         <main className="mx-auto max-w-xl px-4 py-28 text-center">
           <h1 className="text-2xl font-bold text-[#F8F7F4]">Torneio não encontrado</h1>
           <p className="mt-2 text-sm text-[#A1A1AA]">
@@ -157,8 +159,11 @@ export default function TorneioDetailPage() {
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
 
   return (
-    <div className="min-h-[100dvh] bg-[#0A0A0A] pt-16 pb-24 text-[#F8F7F4] lg:pb-14">
-      <Navbar />
+    <div className={cn(
+        'min-h-[100dvh] pt-24 pb-24 transition-colors lg:pb-14',
+        isDark ? 'bg-[#0A0A0A] text-[#F8F7F4]' : 'bg-[#F6F7F2] text-[#10231B]'
+      )}>
+      <Navbar isDark={isDark} onToggleTheme={toggleTheme} />
 
       <main className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:px-6 lg:px-8">
         <div>
@@ -177,7 +182,7 @@ export default function TorneioDetailPage() {
             <div className="overflow-hidden rounded-3xl border border-white/12 bg-[#18181B]">
               <div
                 className={cn(
-                  'relative min-h-[210px] w-full overflow-hidden p-6 text-[#F8F7F4] sm:p-8',
+                  'tema-fixo-escuro relative min-h-[210px] w-full overflow-hidden bg-[#0A0A0A] p-6 text-[#F8F7F4] sm:p-8',
                   !safeBanner && 'court-grid-bg'
                 )}
               >
@@ -446,7 +451,7 @@ export default function TorneioDetailPage() {
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
               {relacionados.map((rel) => (
-                <TorneioCard key={rel.id} torneio={rel} />
+                <TorneioCard key={rel.id} torneio={rel} isDark={isDark} />
               ))}
             </div>
           </section>

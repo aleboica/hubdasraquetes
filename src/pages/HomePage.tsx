@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { neon } from '@/lib/neon';
 import { useToast } from '@/contexts/ToastContext';
+import { useTheme } from '@/contexts/theme-context';
 import { ESPORTE_ESTILOS, ESPORTES, ESTADOS_BRASIL, type Esporte } from '@/lib/constants';
 import {
   buildWhatsAppShareUrl,
@@ -179,22 +180,7 @@ export default function HomePage() {
   const [dataAte, setDataAte] = useState('');
   const [categoriaFiltro, setCategoriaFiltro] = useState('');
   const [formatoFiltro, setFormatoFiltro] = useState('Todos');
-  const [isDark, setIsDark] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return window.localStorage.getItem('racketon_theme') === 'dark';
-  });
-
-  function toggleTheme() {
-    setIsDark((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem('racketon_theme', next ? 'dark' : 'light');
-      } catch {
-        // ignora
-      }
-      return next;
-    });
-  }
+  const { isDark, toggleTheme } = useTheme();
   const [estadoFiltro, setEstadoFiltro] = useState(() => {
     const uf = (searchParams.get('estado') || '').trim().toUpperCase();
     if (NOME_ESTADO_POR_UF.has(uf)) return uf;
@@ -614,7 +600,7 @@ export default function HomePage() {
       />
 
       {/* 01 · HERO FOTOGRÁFICO COMPACTO E ELEGANTE */}
-      <section className="relative overflow-hidden border-b border-zinc-200 bg-[#0A0A0A] pt-24 pb-10 text-[#F8F7F4] sm:pt-28 sm:pb-12">
+      <section className="tema-fixo-escuro relative overflow-hidden border-b border-white/10 bg-[#0A0A0A] pt-24 pb-10 text-[#F8F7F4] sm:pt-28 sm:pb-12">
         <img
           src="/assets/video/hero-poster.webp"
           alt="Quadra de esportes de raquete"
@@ -633,12 +619,33 @@ export default function HomePage() {
               Beach Tennis, Tênis, Padel e Pickleball. Filtre por cidade, data e formato,
               chame sua dupla no WhatsApp e acesse a inscrição oficial.
             </p>
+            <div className="flex flex-wrap items-center gap-2.5 pt-2">
+              <a
+                href="#torneios"
+                className="inline-flex h-11 items-center gap-2 rounded-full bg-[#A3E635] px-5 text-sm font-bold text-[#0A0A0A] transition-colors hover:bg-[#84CC16]"
+              >
+                <Search className="h-4 w-4" />
+                Ver torneios
+              </a>
+              <a
+                href="#organizadores"
+                className="inline-flex h-11 items-center rounded-full border border-white/25 bg-white/10 px-5 text-sm font-semibold text-[#F8F7F4] backdrop-blur-sm transition-colors hover:bg-white/20"
+              >
+                Divulgar meu torneio
+              </a>
+              {!loading && metricas.totalAtivos > 0 && (
+                <span className="inline-flex items-center gap-2 rounded-full border border-[#A3E635]/40 bg-[#0A0A0A]/60 px-3.5 py-1.5 font-mono text-xs font-semibold text-[#A3E635]">
+                  <span className="h-2 w-2 rounded-full bg-[#A3E635]" />
+                  {metricas.totalAtivos} etapas abertas · atualizado diariamente
+                </span>
+              )}
+            </div>
           </div>
           <div className="flex w-full justify-center md:w-auto md:shrink-0 md:justify-end">
             <img
               src="/assets/logo-hr.jpg"
               alt="Hub das Raquetes"
-              className="h-24 w-auto select-none object-contain mix-blend-screen drop-shadow-[0_4px_24px_rgba(0,0,0,0.6)] sm:h-28 md:h-36 lg:h-44"
+              className="h-24 w-auto select-none rounded-2xl object-contain ring-1 ring-white/20 sm:h-28 md:h-36 lg:h-44"
             />
           </div>
         </div>
@@ -1306,7 +1313,7 @@ export default function HomePage() {
       <QuemSomosSection isDark={isDark} />
 
       {/* 06 · FOOTER EDITORIAL */}
-      <footer className="relative z-10 border-t border-white/10 bg-[#0A0A0A] px-4 py-14 text-[#A1A1AA] sm:px-6 lg:px-8">
+      <footer className="tema-fixo-escuro relative z-10 border-t border-white/10 bg-[#0B1F1A] px-4 py-14 text-[#A1A1AA] sm:px-6 lg:px-8">
         <div className="mx-auto max-w-7xl">
           <div className="grid grid-cols-1 gap-10 pb-10 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-3 sm:col-span-2 lg:col-span-1">
