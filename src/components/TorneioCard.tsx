@@ -41,6 +41,66 @@ function formatDataBR(iso: string | null | undefined): string {
   return `${m[3]}/${m[2]}/${m[1]}`;
 }
 
+/**
+ * Período curto o bastante para caber numa linha só no celular:
+ * mesmo mês/ano "18 a 20/12/2026", mesmo ano "28/11 a 02/12/2026",
+ * anos diferentes mantém as duas datas completas.
+ */
+function formatPeriodoBR(
+  inicioIso: string | null | undefined,
+  fimIso: string | null | undefined
+): string {
+  const ini = inicioIso?.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!ini) return formatDataBR(fimIso);
+  const fim = fimIso?.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!fim || (fim[1] === ini[1] && fim[2] === ini[2] && fim[3] === ini[3])) {
+    return formatDataBR(inicioIso);
+  }
+  if (fim[1] === ini[1] && fim[2] === ini[2]) {
+    return `${ini[3]} a ${fim[3]}/${fim[2]}/${fim[1]}`;
+  }
+  if (fim[1] === ini[1]) {
+    return `${ini[3]}/${ini[2]} a ${fim[3]}/${fim[2]}/${fim[1]}`;
+  }
+  return `${formatDataBR(inicioIso)} a ${formatDataBR(fimIso)}`;
+}
+
+/** Normaliza para comparar "Catanduva - SP" com cidade/UF sem acento/caixa. */
+function normalizarLocal(texto: string): string {
+  return texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[-–—,/]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Linha de local sem duplicar a cidade: alguns registros trazem
+ * local_nome já como "Cidade - UF" (ou só a cidade), e acrescentar
+ * " · Cidade - UF" repetia. Arena de verdade mantém "Arena · Cidade - UF".
+ */
+function montarLinhaLocal(torneio: Torneio): { principal: string; complemento: string } {
+  const local = (torneio.local_nome ?? '').trim();
+  const cidadeUf = torneio.cidade
+    ? `${torneio.cidade}${torneio.estado ? ` - ${torneio.estado}` : ''}`
+    : '';
+  if (!local) return { principal: cidadeUf, complemento: '' };
+  if (!cidadeUf) return { principal: local, complemento: '' };
+
+  const localNorm = normalizarLocal(local);
+  const cidadeUfNorm = normalizarLocal(cidadeUf);
+  const cidadeNorm = normalizarLocal(torneio.cidade);
+  if (localNorm === cidadeUfNorm || localNorm === cidadeNorm) {
+    return { principal: cidadeUf, complemento: '' };
+  }
+  if (localNorm.endsWith(` ${cidadeUfNorm}`)) {
+    return { principal: local, complemento: '' };
+  }
+  return { principal: local, complemento: ` · ${cidadeUf}` };
+}
+
 function formatCategoriaPill(cat: string): string {
   const clean = cat.trim();
   if (/^[A-D]$/i.test(clean)) return `Cat. ${clean.toUpperCase()}`;
@@ -59,6 +119,8 @@ export function TorneioCard({
 
   const dataFimRef = torneio.data_fim || torneio.data_inicio;
   const dataFimBR = formatDataBR(dataFimRef);
+  const periodoBR = formatPeriodoBR(torneio.data_inicio, torneio.data_fim);
+  const linhaLocal = montarLinhaLocal(torneio);
   const calBadge = torneio.data_inicio
     ? formatCalendarBadge(torneio.data_inicio, torneio.data_fim)
     : { dias: '--', mes: 'TBD' };
@@ -210,20 +272,15 @@ export function TorneioCard({
             <p className="mt-2 flex items-start gap-1.5 text-sm text-[#A1A1AA]">
               <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#A3E635]/85" />
               <span className="line-clamp-2">
-                <strong className="font-medium text-[#E4E4E7]">{torneio.local_nome}</strong>
-                {torneio.cidade ? ` · ${torneio.cidade} - ${torneio.estado}` : ''}
+                <strong className="font-medium text-[#E4E4E7]">{linhaLocal.principal}</strong>
+                {linhaLocal.complemento}
               </span>
             </p>
 
-            {dataFimBR && (
-              <p className="mt-1.5 inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#A3E635]">
+            {dataFimBR && periodoBR && (
+              <p className="mt-1.5 inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold whitespace-nowrap text-[#A3E635] sm:text-xs">
                 <Calendar className="h-3.5 w-3.5 shrink-0 text-[#A3E635]" />
-                <span>
-                  DATA: {formatDataBR(torneio.data_inicio)}
-                  {torneio.data_fim && torneio.data_fim !== torneio.data_inicio
-                    ? ` a ${dataFimBR}`
-                    : ''}
-                </span>
+                <span>DATA: {periodoBR}</span>
               </p>
             )}
           </div>

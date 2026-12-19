@@ -84,9 +84,6 @@ export function ComoFuncionaSection({
       <div className="relative z-10 mx-auto w-full max-w-7xl space-y-16">
         {/* Bloco editorial superior (texto fluido direto no fundo escuro) */}
         <div className="max-w-xl lg:max-w-2xl">
-          <span className="font-mono text-[11px] font-semibold tracking-[0.24em] text-[#A3E635] uppercase">
-            03 · O Fim da Busca Fragmentada
-          </span>
 
           <h2
             id="como-funciona-titulo"
@@ -232,6 +229,7 @@ export function ComoFuncionaSection({
                     ) : (
                       <a
                         href="#alertas"
+                        onClick={() => window.dispatchEvent(new Event('hub:abrir-sugerir'))}
                         className="text-[11px] font-medium text-[#71717A] transition-colors hover:text-[#F8F7F4]"
                       >
                         Enviar etapa encontrada

@@ -101,7 +101,7 @@ export function ContatoSection() {
         <div className="painel-vidro">
           <span className="mb-3 inline-flex items-center gap-2 text-[11px] font-bold tracking-[0.26em] text-[#A3E635] uppercase">
             <Mail className="h-3.5 w-3.5" />
-            02 · Não encontrou seu torneio?
+            Não encontrou seu torneio?
           </span>
 
           <h2

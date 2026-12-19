@@ -10,8 +10,6 @@ import {
   Loader2,
   MapPin,
   MessageCircle,
-  MousePointerClick,
-  Tag,
   Trophy,
 } from 'lucide-react';
 import { useToast } from '@/contexts/ToastContext';
@@ -73,7 +71,14 @@ export default function TorneioDetailPage() {
         .limit(12);
 
       if (relData) {
-        const all = relData as Torneio[];
+        const hoje = new Date();
+        hoje.setHours(0, 0, 0, 0);
+        const all = (relData as Torneio[]).filter((t) => {
+          const fim = new Date(`${t.data_fim || t.data_inicio}T00:00:00`);
+          if (fim < hoje) return false;
+          if (t.prazo_inscricao && new Date(`${t.prazo_inscricao}T00:00:00`) < hoje) return false;
+          return true;
+        });
         const prioritized = [
           ...all.filter((t) => t.esporte === loaded.esporte || t.estado === loaded.estado),
           ...all.filter((t) => t.esporte !== loaded.esporte && t.estado !== loaded.estado),
@@ -150,13 +155,31 @@ export default function TorneioDetailPage() {
   }
 
   const estilo = ESPORTE_ESTILOS[torneio.esporte] ?? ESPORTE_ESTILOS['Beach Tennis'];
-  const safeBanner = sanitizeExternalUrl(torneio.imagem_url);
+  const FOTOS_MODALIDADE: Record<string, string> = {
+    'Beach Tennis': '/assets/img/esportes/beach-tennis.svg',
+    'Tênis': '/assets/img/esportes/tenis.svg',
+    Padel: '/assets/img/esportes/padel.svg',
+    Pickleball: '/assets/img/esportes/pickleball.svg',
+  };
+  const safeBanner =
+    sanitizeExternalUrl(torneio.imagem_url) ??
+    FOTOS_MODALIDADE[torneio.esporte] ??
+    FOTOS_MODALIDADE['Beach Tennis'];
   const safeInscricaoUrl = sanitizeExternalUrl(torneio.link_inscricao);
   const whatsAppUrl = buildWhatsAppShareUrl(torneio);
   const mapsQuery = encodeURIComponent(
     `${torneio.local_nome} ${torneio.endereco || ''} ${torneio.cidade} ${torneio.estado} Brasil`
   );
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
+  const hojeDetalhe = new Date();
+  hojeDetalhe.setHours(0, 0, 0, 0);
+  const inscricaoEncerrada =
+    torneio.status !== 'publicado' ||
+    new Date(`${torneio.data_fim || torneio.data_inicio}T00:00:00`) < hojeDetalhe ||
+    Boolean(
+      torneio.prazo_inscricao &&
+        new Date(`${torneio.prazo_inscricao}T00:00:00`) < hojeDetalhe
+    );
 
   return (
     <div className={cn(
@@ -176,6 +199,12 @@ export default function TorneioDetailPage() {
           </Link>
         </div>
 
+        {inscricaoEncerrada && (
+          <p role="status" className="rounded-2xl border border-red-400/35 bg-red-500/12 px-4 py-3 text-sm font-semibold text-red-300">
+            Inscrições encerradas para este torneio. Veja outros torneios abertos no calendário.
+          </p>
+        )}
+
         <div className="grid gap-6 lg:grid-cols-12">
           {/* Coluna principal */}
           <div className="space-y-6 lg:col-span-8">
@@ -183,19 +212,14 @@ export default function TorneioDetailPage() {
               <div
                 className={cn(
                   'tema-fixo-escuro relative min-h-[210px] w-full overflow-hidden bg-[#0A0A0A] p-6 text-[#F8F7F4] sm:p-8',
-                  !safeBanner && 'court-grid-bg'
                 )}
               >
-                {safeBanner && (
-                  <>
-                    <img
-                      src={safeBanner}
-                      alt={torneio.titulo}
-                      className="absolute inset-0 h-full w-full object-cover"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#0A0A0A] via-[#0A0A0A]/65 to-[#0A0A0A]/30" />
-                  </>
-                )}
+                <img
+                  src={safeBanner}
+                  alt={`Foto de ${torneio.esporte}`}
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0A0A0A] via-[#0A0A0A]/65 to-[#0A0A0A]/30" />
 
                 <div className="relative z-10 flex h-full flex-col justify-between gap-6">
                   <div className="flex flex-wrap items-center gap-2">
@@ -270,21 +294,6 @@ export default function TorneioDetailPage() {
                   </div>
                 </div>
 
-                {torneio.valor_inscricao && (
-                  <div className="flex items-start gap-3 rounded-2xl border border-white/10 bg-[#0A0A0A]/75 p-4">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#18181B] text-[#A3E635]">
-                      <Tag className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#71717A]">
-                        Valor da Inscrição
-                      </p>
-                      <p className="mt-0.5 text-sm font-semibold text-[#F8F7F4]">
-                        {torneio.valor_inscricao}
-                      </p>
-                    </div>
-                  </div>
-                )}
 
                 {torneio.premiacao && (
                   <div className="flex items-start gap-3 rounded-2xl border border-white/10 bg-[#0A0A0A]/75 p-4">
@@ -361,12 +370,12 @@ export default function TorneioDetailPage() {
                   Página oficial via {torneio.plataforma_origem}
                 </p>
                 <p className="mt-1 text-base font-bold text-[#F8F7F4]">
-                  {torneio.valor_inscricao || 'Confira valores e regulamento oficial'}
+                  Confira valores e regulamento na página oficial
                 </p>
               </div>
 
               <div className="space-y-2.5">
-                {safeInscricaoUrl ? (
+                {safeInscricaoUrl && !inscricaoEncerrada ? (
                   <>
                     <a
                       href={safeInscricaoUrl}
@@ -375,7 +384,7 @@ export default function TorneioDetailPage() {
                       onClick={() => void handleInscricao()}
                       className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#A3E635] px-4 text-sm font-bold text-[#0A0A0A] transition-colors hover:bg-[#84CC16]"
                     >
-                      Página oficial do torneio
+                      Inscrição oficial
                       <ExternalLink className="h-4 w-4" />
                     </a>
                     <p className="text-center text-[11px] leading-relaxed text-[#71717A]">
@@ -384,7 +393,7 @@ export default function TorneioDetailPage() {
                   </>
                 ) : (
                   <Button className="h-12 w-full" disabled>
-                    Link indisponível
+                    {inscricaoEncerrada ? 'Inscrições encerradas' : 'Link indisponível'}
                   </Button>
                 )}
 
@@ -418,22 +427,6 @@ export default function TorneioDetailPage() {
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 rounded-xl border border-white/10 bg-[#0A0A0A]/75 p-3 text-center">
-                <div>
-                  <p className="flex items-center justify-center gap-1 font-display text-base font-bold text-[#F8F7F4]">
-                    <MousePointerClick className="h-4 w-4 text-[#A3E635]" />
-                    {torneio.cliques_inscricao}
-                  </p>
-                  <p className="text-[11px] text-[#71717A]">Cliques em inscrição</p>
-                </div>
-                <div>
-                  <p className="flex items-center justify-center gap-1 font-display text-base font-bold text-[#F8F7F4]">
-                    <MessageCircle className="h-4 w-4 text-[#A3E635]" />
-                    {torneio.compartilhamentos_whatsapp}
-                  </p>
-                  <p className="text-[11px] text-[#71717A]">Envios no WhatsApp</p>
-                </div>
-              </div>
             </div>
           </aside>
         </div>
@@ -471,7 +464,7 @@ export default function TorneioDetailPage() {
             <MessageCircle className="h-4 w-4 text-[#A3E635]" />
             Chamar Dupla
           </a>
-          {safeInscricaoUrl && (
+          {safeInscricaoUrl && !inscricaoEncerrada && (
             <a
               href={safeInscricaoUrl}
               target="_blank"
@@ -479,7 +472,7 @@ export default function TorneioDetailPage() {
               onClick={() => void handleInscricao()}
               className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#A3E635] px-3 text-xs font-bold text-[#0A0A0A]"
             >
-              Página oficial
+              Inscrição oficial
               <ExternalLink className="h-4 w-4" />
             </a>
           )}

@@ -42,6 +42,7 @@ import { CalendarioMensal } from '@/components/CalendarioMensal';
 import { ComoFuncionaSection } from '@/components/ComoFuncionaSection';
 import { RadarAlertasSection } from '@/components/RadarAlertasSection';
 import { OrganizadoresSection } from '@/components/OrganizadoresSection';
+import { RodapeLegal } from '@/components/RodapeLegal';
 import { QuemSomosSection } from '@/components/QuemSomosSection';
 import { ConviteIaTorneioPanel } from '@/components/AssistenteGeminiSection';
 import { Logo } from '@/components/Logo';
@@ -284,8 +285,8 @@ export default function HomePage() {
   const [periodoFiltro, setPeriodoFiltro] = useState<PeriodoFiltro>('todos');
   const [dataDe, setDataDe] = useState('');
   const [dataAte, setDataAte] = useState('');
-  const [categoriaFiltro, setCategoriaFiltro] = useState('');
-  const [formatoFiltro, setFormatoFiltro] = useState('Todos');
+  const [categoriasFiltro, setCategoriasFiltro] = useState<string[]>([]);
+  const [formatosFiltro, setFormatosFiltro] = useState<string[]>([]);
   const { isDark, toggleTheme } = useTheme();
   const [estadoFiltro, setEstadoFiltro] = useState(() => {
     const uf = (searchParams.get('estado') || '').trim().toUpperCase();
@@ -393,9 +394,15 @@ export default function HomePage() {
 
   const metricas = useMemo(() => {
     const today = hojeSaoPaulo();
+    // Mesmo conjunto que a lista pode mostrar (torneiosFiltrados): vigente
+    // E com prazo de inscrição ainda aberto. Sem excluir o prazo vencido,
+    // os contadores (regiões de SP, modalidades, próximos 7 dias, total)
+    // somavam mais do que o "Mostrando N torneios" da lista.
     const ativos = torneios.filter((t) => {
       const fim = t.data_fim ? parseLocalDate(t.data_fim) : parseLocalDate(t.data_inicio);
-      return fim >= today;
+      if (fim < today) return false;
+      if (t.prazo_inscricao && parseLocalDate(t.prazo_inscricao) < today) return false;
+      return true;
     });
     const proximos7 = ativos.filter((t) => matchesPeriodo(t, 'proximos_7'));
     const cidades = new Set(ativos.map((t) => `${t.cidade} - ${t.estado}`));
@@ -507,26 +514,28 @@ export default function HomePage() {
         return false;
       }
 
-      if (categoriaFiltro) {
-        const alvo = normalizarBusca(categoriaFiltro);
-        const bateCategoria = (t.categorias ?? []).some((c) => {
-          const low = normalizarBusca(c);
-          if (alvo.length === 1) return low === alvo;
-          return low.includes(alvo);
+      if (categoriasFiltro.length > 0) {
+        const bateAlguma = categoriasFiltro.some((catSel) => {
+          const alvo = normalizarBusca(catSel);
+          const bateCategoria = (t.categorias ?? []).some((c) => {
+            const low = normalizarBusca(c);
+            if (alvo.length === 1) return low === alvo;
+            return low.includes(alvo);
+          });
+          const bateModalidade =
+            alvo === 'mista' &&
+            (t.modalidades ?? []).some((m) => normalizarBusca(m).includes('mista'));
+          return bateCategoria || bateModalidade;
         });
-        const bateModalidade =
-          alvo === 'mista' &&
-          (t.modalidades ?? []).some((m) => normalizarBusca(m).includes('mista'));
-        if (!bateCategoria && !bateModalidade) return false;
+        if (!bateAlguma) return false;
       }
 
-      if (formatoFiltro && formatoFiltro !== 'Todos') {
-        const alvoFmt = normalizarBusca(formatoFiltro);
+      if (formatosFiltro.length > 0) {
         const textoModalidades = normalizarBusca((t.modalidades ?? []).join(' '));
         const textoTitulo = normalizarBusca(t.titulo);
         const textoCategorias = normalizarBusca((t.categorias ?? []).join(' '));
         const combinado = `${textoModalidades} ${textoTitulo} ${textoCategorias}`;
-        if (!combinado.includes(alvoFmt)) return false;
+        if (!formatosFiltro.some((fmt) => combinado.includes(normalizarBusca(fmt)))) return false;
       }
 
       return true;
@@ -547,8 +556,8 @@ export default function HomePage() {
     periodoFiltro,
     dataDe,
     dataAte,
-    categoriaFiltro,
-    formatoFiltro,
+    categoriasFiltro,
+    formatosFiltro,
     estadoFiltro,
     regiaoFiltro,
     zonaSpFiltro,
@@ -561,8 +570,8 @@ export default function HomePage() {
     periodoFiltro !== 'todos' ||
     Boolean(dataDe) ||
     Boolean(dataAte) ||
-    Boolean(categoriaFiltro) ||
-    formatoFiltro !== 'Todos' ||
+    categoriasFiltro.length > 0 ||
+    formatosFiltro.length > 0 ||
     estadoFiltro !== ESTADO_PADRAO ||
     Boolean(regiaoFiltro) ||
     (estadoFiltro === ESTADO_PADRAO && regiaoFiltro === 'capital' && zonaSpFiltro !== 'Todas as zonas');
@@ -596,8 +605,8 @@ export default function HomePage() {
   /** Quantos filtros do painel avançado estão ativos (badge do botão). */
   const filtrosAvancadosAtivos =
     (periodoFiltro !== 'todos' ? 1 : 0) +
-    (categoriaFiltro ? 1 : 0) +
-    (formatoFiltro !== 'Todos' ? 1 : 0);
+    categoriasFiltro.length +
+    formatosFiltro.length;
 
   function limparFiltros() {
     setNomeFiltro('');
@@ -608,8 +617,8 @@ export default function HomePage() {
     setPeriodoFiltro('todos');
     setDataDe('');
     setDataAte('');
-    setCategoriaFiltro('');
-    setFormatoFiltro('Todos');
+    setCategoriasFiltro([]);
+    setFormatosFiltro([]);
     setEstadoFiltro(ESTADO_PADRAO);
     setLimiteCards(18);
     if (searchParams.toString()) {
@@ -797,29 +806,21 @@ export default function HomePage() {
       <main
         id="torneios"
         className={cn(
-          'scroll-mt-14 py-8 sm:py-10',
+          'scroll-mt-14 py-6 sm:py-10',
           isDark ? 'bg-[#0A0A0A] text-[#F8F7F4]' : 'bg-[#F8F9FA] text-[#111111]'
         )}
       >
-        <div className="mx-auto max-w-7xl space-y-4 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-7xl space-y-3 px-4 sm:space-y-4 sm:px-6 lg:px-8">
           {/* Cabeçalho da Seção 02 */}
           <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
             <div>
-              <span
-                className={cn(
-                  'inline-flex items-center gap-2 font-mono text-xs font-semibold tracking-[0.22em] uppercase sm:text-sm',
-                  isDark ? 'text-[#A3E635]' : 'text-[#3E7C0F]'
-                )}
-              >
-                02 · Calendário & Vitrine Interativa
-              </span>
               <h2
                 className={cn(
                   'mt-1.5 text-2xl font-bold tracking-[-0.025em] sm:text-4xl',
                   isDark ? 'text-[#F8F7F4]' : 'text-[#10231B]'
                 )}
               >
-                Torneios com inscrições abertas
+                Torneios
               </h2>
               <p
                 className={cn(
@@ -908,7 +909,7 @@ export default function HomePage() {
                   onClick={() => setEsporteFiltro(active ? 'Todos' : esp)}
                   aria-pressed={active}
                   className={cn(
-                    'group flex min-h-[44px] items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-all duration-200 cursor-pointer',
+                    'group flex min-h-[44px] items-center justify-between gap-1.5 rounded-xl border px-2.5 py-2 text-left transition-all duration-200 cursor-pointer sm:gap-2 sm:px-3',
                     active
                       ? 'border-[#A3E635] bg-[#A3E635]/15 shadow-[0_0_0_1px_rgba(163,230,53,0.35)]'
                       : isDark
@@ -917,11 +918,13 @@ export default function HomePage() {
                   )}
                 >
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', estilo.dot)} />
+                    <div className="flex items-center gap-1.5 sm:gap-2">
+                      <span
+                        className={cn('h-2 w-2 shrink-0 rounded-full sm:h-2.5 sm:w-2.5', estilo.dot)}
+                      />
                       <span
                         className={cn(
-                          'truncate font-display text-sm font-bold tracking-tight sm:text-base',
+                          'font-display text-[13px] font-bold tracking-tight whitespace-nowrap sm:text-base',
                           isDark ? 'text-[#F8F7F4]' : 'text-[#10231B]'
                         )}
                       >
@@ -931,7 +934,7 @@ export default function HomePage() {
                   </div>
                   <span
                     className={cn(
-                      'shrink-0 font-display text-lg font-bold tabular-nums sm:text-xl',
+                      'shrink-0 font-display text-base font-bold tabular-nums sm:text-xl',
                       active
                         ? isDark
                           ? 'text-[#A3E635]'
@@ -951,11 +954,11 @@ export default function HomePage() {
           {/* Barra de Busca Editorial & Enxuta */}
           <form
             onSubmit={handleSearchSubmit}
-            className="space-y-2 rounded-xl border border-white/12 bg-[#18181B] p-2.5 shadow-lg shadow-black/25 sm:p-3"
+            className="space-y-1.5 rounded-xl border border-white/12 bg-[#18181B] p-2 shadow-lg shadow-black/25 sm:space-y-2 sm:p-3"
           >
             {/* Linha 1: Estado (SP primeiro e padrão) -> Região/Cidade -> Nome do torneio -> Buscar */}
-            <div className="grid grid-cols-1 gap-2 md:grid-cols-12 md:items-stretch">
-              <div className="rounded-lg border border-white/12 bg-[#0A0A0A]/80 px-3 py-2 transition-colors focus-within:border-[#A3E635]/70 md:col-span-3">
+            <div className="grid grid-cols-1 gap-1.5 sm:gap-2 md:grid-cols-12 md:items-stretch">
+              <div className="rounded-lg border border-white/12 bg-[#0A0A0A]/80 px-3 py-1.5 transition-colors sm:py-2 focus-within:border-[#A3E635]/70 md:col-span-3">
                 <label
                   htmlFor="filtro-estado"
                   className="block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]"
@@ -989,7 +992,7 @@ export default function HomePage() {
               </div>
 
               {estadoFiltro === ESTADO_PADRAO ? (
-                <div className="rounded-lg border border-white/12 bg-[#0A0A0A]/80 px-3 py-2 transition-colors focus-within:border-[#A3E635]/70 md:col-span-3">
+                <div className="rounded-lg border border-white/12 bg-[#0A0A0A]/80 px-3 py-1.5 transition-colors sm:py-2 focus-within:border-[#A3E635]/70 md:col-span-3">
                   <label
                     htmlFor="filtro-regiao-sp"
                     className="block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]"
@@ -1016,7 +1019,7 @@ export default function HomePage() {
                   </div>
                 </div>
               ) : (
-                <div className="rounded-lg border border-white/12 bg-[#0A0A0A]/80 px-3 py-2 transition-colors focus-within:border-[#A3E635]/70 md:col-span-3">
+                <div className="rounded-lg border border-white/12 bg-[#0A0A0A]/80 px-3 py-1.5 transition-colors sm:py-2 focus-within:border-[#A3E635]/70 md:col-span-3">
                   <label
                     htmlFor="busca-onde"
                     className="block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]"
@@ -1053,7 +1056,7 @@ export default function HomePage() {
                 </div>
               )}
 
-              <div className="rounded-lg border border-white/12 bg-[#0A0A0A]/80 px-3 py-2 transition-colors focus-within:border-[#A3E635]/70 md:col-span-4">
+              <div className="rounded-lg border border-white/12 bg-[#0A0A0A]/80 px-3 py-1.5 transition-colors sm:py-2 focus-within:border-[#A3E635]/70 md:col-span-4">
                 <label
                   htmlFor="busca-nome"
                   className="block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]"
@@ -1106,7 +1109,7 @@ export default function HomePage() {
                     aria-pressed={!regiaoFiltro}
                     onClick={() => setRegiaoFiltro('')}
                     className={cn(
-                      'inline-flex min-h-[34px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors cursor-pointer',
+                      'inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold transition-colors cursor-pointer sm:min-h-[34px] sm:px-3',
                       !regiaoFiltro
                         ? 'border-[#A3E635] bg-[#A3E635] text-[#0A0A0A]'
                         : 'border-white/12 bg-[#0A0A0A]/60 text-[#D4D4D8] hover:border-[#A3E635]/60'
@@ -1123,7 +1126,7 @@ export default function HomePage() {
                         aria-pressed={ativo}
                         onClick={() => setRegiaoFiltro(ativo ? '' : reg.id)}
                         className={cn(
-                          'inline-flex min-h-[34px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors cursor-pointer',
+                          'inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold transition-colors cursor-pointer sm:min-h-[34px] sm:px-3',
                           ativo
                             ? 'border-[#A3E635] bg-[#A3E635] text-[#0A0A0A]'
                             : 'border-white/12 bg-[#0A0A0A]/60 text-[#D4D4D8] hover:border-[#A3E635]/60'
@@ -1307,50 +1310,67 @@ export default function HomePage() {
                 </>
               )}
 
-              <div className="relative">
-                <label
-                  htmlFor="busca-categoria"
-                  className="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]"
-                >
-                  Categoria
-                </label>
-                <select
-                  id="busca-categoria"
-                  value={categoriaFiltro}
-                  onChange={(e) => setCategoriaFiltro(e.target.value)}
-                  className="h-10 w-full appearance-none rounded-lg border border-white/10 bg-[#0A0A0A]/55 pr-9 pl-3.5 text-sm font-medium text-[#F8F7F4] transition-colors focus:border-[#A3E635] focus:outline-none cursor-pointer [&>option]:bg-[#18181B]"
-                >
-                  <option value="">Todas as categorias</option>
-                  {CATEGORIAS_BUSCA.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat.length === 1 ? `Cat. ${cat}` : cat}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-3 bottom-3 h-4 w-4 text-[#A3E635]" />
-              </div>
+              <fieldset>
+                <legend className="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]">
+                  Categoria (pode marcar várias)
+                </legend>
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {CATEGORIAS_BUSCA.map((cat) => {
+                    const ativo = categoriasFiltro.includes(cat);
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        aria-pressed={ativo}
+                        onClick={() =>
+                          setCategoriasFiltro((lista) =>
+                            lista.includes(cat) ? lista.filter((c) => c !== cat) : [...lista, cat]
+                          )
+                        }
+                        className={cn(
+                          'inline-flex min-h-[34px] items-center rounded-full border px-3 text-xs font-semibold transition-colors cursor-pointer',
+                          ativo
+                            ? 'border-[#A3E635] bg-[#A3E635] text-[#0A0A0A]'
+                            : 'border-white/12 bg-[#0A0A0A]/60 text-[#D4D4D8] hover:border-[#A3E635]/60'
+                        )}
+                      >
+                        {cat.length === 1 ? `Cat. ${cat}` : cat}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
 
-              <div className="relative">
-                <label
-                  htmlFor="busca-formato"
-                  className="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]"
-                >
-                  Formato
-                </label>
-                <select
-                  id="busca-formato"
-                  value={formatoFiltro}
-                  onChange={(e) => setFormatoFiltro(e.target.value)}
-                  className="h-10 w-full appearance-none rounded-lg border border-white/10 bg-[#0A0A0A]/55 pr-9 pl-3.5 text-sm font-medium text-[#F8F7F4] transition-colors focus:border-[#A3E635] focus:outline-none cursor-pointer [&>option]:bg-[#18181B]"
-                >
-                  {FORMATOS_TORNEIO.map((fmt) => (
-                    <option key={fmt} value={fmt}>
-                      {fmt === 'Todos' ? 'Todos os formatos' : fmt}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-3 bottom-3 h-4 w-4 text-[#A3E635]" />
-              </div>
+              <fieldset>
+                <legend className="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]">
+                  Formato (pode marcar vários)
+                </legend>
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {FORMATOS_TORNEIO.filter((fmt) => fmt !== 'Todos').map((fmt) => {
+                    const ativo = formatosFiltro.includes(fmt);
+                    return (
+                      <button
+                        key={fmt}
+                        type="button"
+                        aria-pressed={ativo}
+                        onClick={() =>
+                          setFormatosFiltro((lista) =>
+                            lista.includes(fmt) ? lista.filter((f) => f !== fmt) : [...lista, fmt]
+                          )
+                        }
+                        className={cn(
+                          'inline-flex min-h-[34px] items-center rounded-full border px-3 text-xs font-semibold transition-colors cursor-pointer',
+                          ativo
+                            ? 'border-[#A3E635] bg-[#A3E635] text-[#0A0A0A]'
+                            : 'border-white/12 bg-[#0A0A0A]/60 text-[#D4D4D8] hover:border-[#A3E635]/60'
+                        )}
+                      >
+                        {fmt}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
 
             </div>
             )}
@@ -1697,7 +1717,7 @@ export default function HomePage() {
       {/* 06 · FOOTER EDITORIAL */}
       <footer className="tema-fixo-escuro relative z-10 border-t border-white/10 bg-[#0B1F1A] px-4 py-14 text-[#A1A1AA] sm:px-6 lg:px-8">
         <div className="mx-auto max-w-7xl">
-          <div className="grid grid-cols-1 gap-10 pb-10 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-10 pb-10 sm:grid-cols-2 lg:grid-cols-5">
             <div className="space-y-3 sm:col-span-2 lg:col-span-1">
               <Logo size="md" light />
               <p className="text-xs leading-relaxed text-[#A1A1AA]">
@@ -1757,6 +1777,13 @@ export default function HomePage() {
                   </a>
                 </li>
               </ul>
+            </div>
+
+            <div>
+              <p className="font-mono text-[10px] font-semibold tracking-[0.2em] text-[#71717A] uppercase">
+                Institucional
+              </p>
+              <RodapeLegal />
             </div>
 
             <div>
