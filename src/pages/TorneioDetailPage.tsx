@@ -173,6 +173,17 @@ export default function TorneioDetailPage() {
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
   const hojeDetalhe = new Date();
   hojeDetalhe.setHours(0, 0, 0, 0);
+  const cidadeUf = `${torneio.cidade} - ${torneio.estado}`;
+  const localNorm = (torneio.local_nome || '').trim().toLowerCase();
+  const localSemDuplicarCidade =
+    localNorm === cidadeUf.toLowerCase() || localNorm === torneio.cidade.trim().toLowerCase()
+      ? cidadeUf
+      : torneio.local_nome;
+  const cidadeLinha =
+    localSemDuplicarCidade === cidadeUf ||
+    localNorm.includes(torneio.cidade.trim().toLowerCase())
+      ? ''
+      : cidadeUf;
   const inscricaoEncerrada =
     torneio.status !== 'publicado' ||
     new Date(`${torneio.data_fim || torneio.data_inicio}T00:00:00`) < hojeDetalhe ||
@@ -227,7 +238,7 @@ export default function TorneioDetailPage() {
                       <span className={cn('h-2 w-2 rounded-full', estilo.dot)} />
                       {torneio.esporte}
                     </span>
-                    <span className="rounded-full border border-[#A3E635]/35 bg-[#A3E635]/12 px-3 py-1 text-xs font-semibold text-[#A3E635]">
+                    <span className="rounded-full border border-[#A3E635]/60 bg-black/70 px-3 py-1 text-xs font-bold text-[#BEF264]">
                       via {torneio.plataforma_origem}
                     </span>
                   </div>
@@ -276,12 +287,14 @@ export default function TorneioDetailPage() {
                       Local e Cidade
                     </p>
                     <p className="mt-0.5 text-sm font-semibold text-[#F8F7F4]">
-                      {torneio.local_nome}
+                      {localSemDuplicarCidade}
                     </p>
-                    <p className="text-xs text-[#A1A1AA]">
-                      {torneio.cidade} - {torneio.estado}
-                      {torneio.endereco ? ` · ${torneio.endereco}` : ''}
-                    </p>
+                    {cidadeLinha && (
+                      <p className="text-xs text-[#A1A1AA]">
+                        {cidadeLinha}
+                        {torneio.endereco ? ` · ${torneio.endereco}` : ''}
+                      </p>
+                    )}
                     <a
                       href={mapsUrl}
                       target="_blank"
