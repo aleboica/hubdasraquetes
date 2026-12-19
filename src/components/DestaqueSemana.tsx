@@ -18,7 +18,7 @@ function diasAte(dataISO: string, hoje: Date): number {
 }
 
 /**
- * Destaque da semana: torneio da capital paulista escolhido
+ * Destaque da semana: torneio da capital ou da Grande SP escolhido
  * deterministicamente pela semana (ver HomePage). Foto oficial do link de
  * inscrição via endpoint isolado /api/destaque-imagem, com foto da
  * modalidade como fallback. Sem selo de patrocínio: é curadoria do Hub.
@@ -63,18 +63,20 @@ export function DestaqueSemana({
       ? diasPrazo === 0
         ? 'Inscrições fecham hoje'
         : `Inscrições fecham em ${diasPrazo} ${diasPrazo === 1 ? 'dia' : 'dias'}`
-      : diasInicio > 0
-        ? `Começa em ${diasInicio} ${diasInicio === 1 ? 'dia' : 'dias'}`
-        : diasInicio === 0
-          ? 'Começa hoje'
-          : 'Em andamento';
+      : `Começa em ${Math.max(diasInicio, 1)} ${diasInicio === 1 ? 'dia' : 'dias'}`;
   const categorias = [...(torneio.categorias ?? []), ...(torneio.modalidades ?? [])]
     .filter(Boolean)
     .slice(0, 6);
-  const local =
-    torneio.local_nome && torneio.local_nome.trim().toLowerCase() !== 'são paulo - sp'
+  // Cidade real do torneio (pode ser Grande SP, ex.: Cotia) — nunca
+  // chamar outra cidade de capital.
+  const cidadeUf = `${torneio.cidade} - ${torneio.estado}`;
+  const arena =
+    torneio.local_nome &&
+    torneio.local_nome.trim().toLowerCase() !== cidadeUf.toLowerCase() &&
+    torneio.local_nome.trim().toLowerCase() !== torneio.cidade.trim().toLowerCase()
       ? torneio.local_nome
-      : 'São Paulo - SP';
+      : null;
+  const local = arena ? `${arena} · ${cidadeUf}` : cidadeUf;
 
   return (
     <section
@@ -121,7 +123,6 @@ export function DestaqueSemana({
               <span className="inline-flex items-center gap-1.5">
                 <MapPin className="h-4.5 w-4.5 text-[#A3E635]" aria-hidden />
                 {local}
-                {local !== 'São Paulo - SP' ? ' · São Paulo - SP' : ''}
               </span>
               {torneio.premiacao && (
                 <span className="inline-flex items-center gap-1.5">

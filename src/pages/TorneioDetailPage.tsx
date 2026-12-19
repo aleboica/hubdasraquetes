@@ -71,12 +71,17 @@ export default function TorneioDetailPage() {
         .limit(12);
 
       if (relData) {
-        const hoje = new Date();
-        hoje.setHours(0, 0, 0, 0);
+        // Só torneios que ainda vão começar: se já começou (inclusive
+        // hoje), a inscrição fechou e ele não aparece como relacionado.
+        const hojeISO = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'America/Sao_Paulo',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+        }).format(new Date());
         const all = (relData as Torneio[]).filter((t) => {
-          const fim = new Date(`${t.data_fim || t.data_inicio}T00:00:00`);
-          if (fim < hoje) return false;
-          if (t.prazo_inscricao && new Date(`${t.prazo_inscricao}T00:00:00`) < hoje) return false;
+          if (t.data_inicio <= hojeISO) return false;
+          if (t.prazo_inscricao && t.prazo_inscricao < hojeISO) return false;
           return true;
         });
         const prioritized = [
@@ -171,8 +176,12 @@ export default function TorneioDetailPage() {
     `${torneio.local_nome} ${torneio.endereco || ''} ${torneio.cidade} ${torneio.estado} Brasil`
   );
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
-  const hojeDetalhe = new Date();
-  hojeDetalhe.setHours(0, 0, 0, 0);
+  const hojeDetalheISO = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
   const cidadeUf = `${torneio.cidade} - ${torneio.estado}`;
   const localNorm = (torneio.local_nome || '').trim().toLowerCase();
   const localSemDuplicarCidade =
@@ -184,13 +193,12 @@ export default function TorneioDetailPage() {
     localNorm.includes(torneio.cidade.trim().toLowerCase())
       ? ''
       : cidadeUf;
+  // Já começou (inclusive hoje) = inscrição encerrada: banner no topo
+  // e sem botão de inscrição, mesmo acessando por link direto.
   const inscricaoEncerrada =
     torneio.status !== 'publicado' ||
-    new Date(`${torneio.data_fim || torneio.data_inicio}T00:00:00`) < hojeDetalhe ||
-    Boolean(
-      torneio.prazo_inscricao &&
-        new Date(`${torneio.prazo_inscricao}T00:00:00`) < hojeDetalhe
-    );
+    torneio.data_inicio <= hojeDetalheISO ||
+    Boolean(torneio.prazo_inscricao && torneio.prazo_inscricao < hojeDetalheISO);
 
   return (
     <div className={cn(

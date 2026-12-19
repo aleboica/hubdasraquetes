@@ -160,6 +160,40 @@ const CIDADES_LITORAL_SUL_SP = new Set(
   ].map((c) => c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim())
 );
 
+/**
+ * Grande SP (Região Metropolitana de São Paulo), só para o pool do
+ * Destaque da semana. NÃO muda a classificação do filtro: no filtro,
+ * Capital continua sendo só a cidade de São Paulo e a Grande SP
+ * continua contando como Interior.
+ */
+const CIDADES_GRANDE_SP = new Set(
+  [
+    'São Paulo',
+    'Arujá', 'Barueri', 'Biritiba Mirim', 'Caieiras', 'Cajamar',
+    'Carapicuíba', 'Cotia', 'Diadema', 'Embu das Artes', 'Embu-Guaçu',
+    'Ferraz de Vasconcelos', 'Francisco Morato', 'Franco da Rocha',
+    'Guararema', 'Guarulhos', 'Itapecerica da Serra', 'Itapevi',
+    'Itaquaquecetuba', 'Jandira', 'Juquitiba', 'Mairiporã', 'Mauá',
+    'Mogi das Cruzes', 'Osasco', 'Pirapora do Bom Jesus', 'Poá',
+    'Ribeirão Pires', 'Rio Grande da Serra', 'Salesópolis', 'Santa Isabel',
+    'Santana de Parnaíba', 'Santo André', 'São Bernardo do Campo',
+    'São Caetano do Sul', 'São Lourenço da Serra', 'Suzano',
+    'Taboão da Serra', 'Vargem Grande Paulista',
+  ].map((c) =>
+    c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
+  )
+);
+
+function ehCapitalOuGrandeSP(cidade: string): boolean {
+  const c = cidade
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+  return CIDADES_GRANDE_SP.has(c);
+}
+
 function classificarCidadeSP(cidade: string): Exclude<RegiaoSPFiltro, ''> {
   const c = cidade
     .normalize('NFD')
@@ -232,6 +266,20 @@ function hojeSaoPauloISO(): string {
   const mm = String(h.getMonth() + 1).padStart(2, '0');
   const dd = String(h.getDate()).padStart(2, '0');
   return `${h.getFullYear()}-${mm}-${dd}`;
+}
+
+/**
+ * Regra da vitrine: só torneio que ainda vai começar. Se já começou
+ * (inclusive começando hoje), a inscrição já fechou e ele sai do site.
+ * Também sai quem tem prazo de inscrição vencido.
+ */
+function inscricaoAberta(
+  t: Pick<Torneio, 'data_inicio' | 'prazo_inscricao'>,
+  today: Date
+): boolean {
+  if (parseLocalDate(t.data_inicio) <= today) return false;
+  if (t.prazo_inscricao && parseLocalDate(t.prazo_inscricao) < today) return false;
+  return true;
 }
 
 /** Rótulo da faixa de data: Hoje, Amanhã ou "sáb · 10 de jan". */
@@ -395,16 +443,11 @@ export default function HomePage() {
 
   const metricas = useMemo(() => {
     const today = hojeSaoPaulo();
-    // Mesmo conjunto que a lista pode mostrar (torneiosFiltrados): vigente
-    // E com prazo de inscrição ainda aberto. Sem excluir o prazo vencido,
-    // os contadores (regiões de SP, modalidades, próximos 7 dias, total)
-    // somavam mais do que o "Mostrando N torneios" da lista.
-    const ativos = torneios.filter((t) => {
-      const fim = t.data_fim ? parseLocalDate(t.data_fim) : parseLocalDate(t.data_inicio);
-      if (fim < today) return false;
-      if (t.prazo_inscricao && parseLocalDate(t.prazo_inscricao) < today) return false;
-      return true;
-    });
+    // Mesmo conjunto que a lista pode mostrar (torneiosFiltrados): só
+    // torneio que ainda vai começar e com prazo de inscrição aberto.
+    // Sem isso, os contadores (regiões de SP, modalidades, próximos 7
+    // dias, total) somavam mais do que o "Mostrando N torneios" da lista.
+    const ativos = torneios.filter((t) => inscricaoAberta(t, today));
     const proximos7 = ativos.filter((t) => matchesPeriodo(t, 'proximos_7'));
     const cidades = new Set(ativos.map((t) => `${t.cidade} - ${t.estado}`));
     const cidadesNomes = Array.from(new Set(ativos.map((t) => t.cidade))).sort((a, b) =>
@@ -457,23 +500,23 @@ export default function HomePage() {
     };
   }, [torneios, estadoFiltro]);
 
-  // Destaque da semana: torneio da capital paulista, inscrição aberta e
-  // data vigente, escolhido deterministicamente pela semana ISO (mesmo
+  // Destaque da semana: torneio da capital ou da Grande SP que ainda
+  // vai começar, escolhido deterministicamente pela semana ISO (mesmo
   // torneio para todo mundo na semana, troca na seguinte). Entre os mais
   // completos (arena/endereço, categorias, premiação, imagem).
   const torneioDestaque = useMemo(() => {
     const today = hojeSaoPaulo();
     const elegiveis = torneios.filter((t) => {
       if (t.estado !== ESTADO_PADRAO) return false;
-      if (classificarCidadeSP(t.cidade) !== 'capital') return false;
-      const fim = t.data_fim ? parseLocalDate(t.data_fim) : parseLocalDate(t.data_inicio);
-      if (fim < today) return false;
-      if (t.prazo_inscricao && parseLocalDate(t.prazo_inscricao) < today) return false;
-      return true;
+      if (!ehCapitalOuGrandeSP(t.cidade)) return false;
+      return inscricaoAberta(t, today);
     });
     if (elegiveis.length === 0) return null;
     const completude = (t: Torneio) =>
-      (t.local_nome && t.local_nome.trim().toLowerCase() !== 'são paulo - sp' ? 2 : 0) +
+      (t.local_nome &&
+      t.local_nome.trim().toLowerCase() !== `${t.cidade} - ${t.estado}`.toLowerCase()
+        ? 2
+        : 0) +
       (t.endereco ? 2 : 0) +
       Math.min(t.categorias?.length ?? 0, 4) +
       (t.premiacao ? 2 : 0) +
@@ -505,9 +548,7 @@ export default function HomePage() {
 
     const today = hojeSaoPaulo();
     const filtrados = torneios.filter((t) => {
-      const fim = t.data_fim ? parseLocalDate(t.data_fim) : parseLocalDate(t.data_inicio);
-      if (fim < today) return false;
-      if (t.prazo_inscricao && parseLocalDate(t.prazo_inscricao) < today) return false;
+      if (!inscricaoAberta(t, today)) return false;
       if (esporteFiltro !== 'Todos' && t.esporte !== esporteFiltro) return false;
       if (estadoFiltro && t.estado !== estadoFiltro) return false;
       if (
@@ -583,8 +624,8 @@ export default function HomePage() {
       return true;
     });
 
-    // Só vigentes (passados já foram excluídos acima), do mais próximo
-    // para o mais distante, pela data de início.
+    // Só os que ainda vão começar, do mais próximo para o mais
+    // distante, pela data de início.
     return [...filtrados].sort((a, b) => {
       const porInicio = a.data_inicio.localeCompare(b.data_inicio);
       if (porInicio !== 0) return porInicio;
@@ -619,21 +660,21 @@ export default function HomePage() {
     (estadoFiltro === ESTADO_PADRAO && regiaoFiltro === 'capital' && zonaSpFiltro !== 'Todas as zonas');
 
   /**
-   * Faixas horizontais por data: torneios em andamento primeiro, depois
-   * cada data de início em ordem crescente, cards lado a lado na faixa.
+   * Faixas horizontais por data de início, em ordem crescente, cards
+   * lado a lado na faixa. Torneio que já começou não entra na lista,
+   * então não existe faixa "Em andamento".
    */
   const gruposPorData = useMemo(() => {
     const hoje = hojeSaoPaulo();
     const grupos: { chave: string; rotulo: string; torneios: Torneio[] }[] = [];
     const porChave = new Map<string, (typeof grupos)[number]>();
     for (const torneio of torneiosFiltrados.slice(0, limiteCards)) {
-      const emAndamento = parseLocalDate(torneio.data_inicio) < hoje;
-      const chave = emAndamento ? 'em-andamento' : torneio.data_inicio;
+      const chave = torneio.data_inicio;
       let grupo = porChave.get(chave);
       if (!grupo) {
         grupo = {
           chave,
-          rotulo: emAndamento ? 'Em andamento' : rotuloFaixaData(torneio.data_inicio, hoje),
+          rotulo: rotuloFaixaData(torneio.data_inicio, hoje),
           torneios: [],
         };
         porChave.set(chave, grupo);
