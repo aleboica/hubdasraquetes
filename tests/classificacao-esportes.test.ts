@@ -93,7 +93,7 @@ describe('Etapa 1 — Importação CSV (normalizarLinhaCsv)', () => {
     assert.ok(item);
     assert.equal(item.esporte, 'Tênis');
     assert.equal(item.plataforma_origem, 'LetzPlay');
-    assert.deepEqual(item.modalidades, ['Simples Masculino', 'Simples Feminino', 'Duplas']);
+    assert.deepEqual(item.modalidades, ['Simples', 'Dupla Masculina', 'Dupla Feminina']);
   });
 
   it('salva torneios LetzPlay de Pickleball e Beach Tennis quando informados', () => {
@@ -199,7 +199,7 @@ describe('Etapa 1 — Preparação manual e endpoint HTTP (importar-torneio.ts)'
     if (res.ok) {
       assert.equal(res.torneio.esporte, 'Tênis');
       assert.equal(res.torneio.plataforma_origem, 'LetzPlay');
-      assert.deepEqual(res.torneio.modalidades, ['Simples Masculino', 'Simples Feminino', 'Duplas']);
+      assert.deepEqual(res.torneio.modalidades, []); // sem formato informado, nada é inventado
     }
   });
 
@@ -294,7 +294,7 @@ describe('Etapa 1 — Prévia de URL (db.ts -> previewTournamentUrl)', () => {
     );
 
     assert.equal(preview.plataforma_origem, 'LetzPlay');
-    assert.equal(preview.leitura_automatica, true);
+    assert.equal(preview.leitura_automatica, false);
     assert.equal(preview.esporte_identificado, false);
     assert.equal(preview.esporte, null);
   });
@@ -310,11 +310,12 @@ describe('Etapa 1 — Prévia de URL (db.ts -> previewTournamentUrl)', () => {
     );
 
     assert.equal(preview.plataforma_origem, 'LetzPlay');
-    assert.equal(preview.esporte_identificado, true);
-    assert.equal(preview.esporte, 'Tênis');
+    assert.equal(preview.leitura_automatica, false);
+    assert.equal(preview.esporte_identificado, false);
+    assert.equal(preview.esporte, null);
   });
 
-  it('identifica Pickleball corretamente quando os metadados da página indicam Pickleball', async () => {
+  it('não lê automaticamente página da fonte com coleta vedada nos termos', async () => {
     const mockFetch = criarFetchMock(() => ({
       status: 200,
       body: '<html><head><title>Etapa Aberta de Pickleball SP</title></head><body></body></html>',
@@ -324,8 +325,9 @@ describe('Etapa 1 — Prévia de URL (db.ts -> previewTournamentUrl)', () => {
       mockFetch
     );
 
-    assert.equal(preview.esporte_identificado, true);
-    assert.equal(preview.esporte, 'Pickleball');
+    assert.equal(preview.leitura_automatica, false);
+    assert.equal(preview.esporte_identificado, false);
+    assert.equal(preview.esporte, null);
   });
 
   it('retorna esporte null em erro de rede (sem fallback para Beach Tennis)', async () => {

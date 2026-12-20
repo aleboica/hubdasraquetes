@@ -121,6 +121,8 @@ export interface TournamentDraft {
   descricao?: string;
   link_inscricao: string;
   verification_status?: VerificationStatus;
+  contato_organizador?: string;
+  confirmacao_aberto?: boolean;
 }
 
 export interface BatchPreviewItem {

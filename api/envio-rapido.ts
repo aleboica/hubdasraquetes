@@ -58,6 +58,21 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
 
+    const hojeISO = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+    if (!normalizado.prazo_inscricao || normalizado.prazo_inscricao < hojeISO || normalizado.prazo_inscricao > normalizado.data_inicio) {
+      return Response.json({ ok: false, error: 'Informe o prazo de inscrição (hoje ou futuro, até a data de início).' }, { status: 400 });
+    }
+    if (!normalizado.cidade || !normalizado.estado || normalizado.categorias.length === 0 || normalizado.modalidades.length === 0) {
+      return Response.json({ ok: false, error: 'Informe cidade, UF, categorias e formatos reais do torneio.' }, { status: 400 });
+    }
+    if (rawTorneio.confirmacao_aberto !== true) {
+      return Response.json({ ok: false, error: 'Confirme que é torneio aberto a qualquer atleta, com inscrições abertas.' }, { status: 400 });
+    }
+    const contatoOrganizador = String(rawTorneio.contato_organizador ?? '').trim().slice(0, 160);
+    if (contatoOrganizador.length < 5) {
+      return Response.json({ ok: false, error: 'Informe um contato do organizador para conferência.' }, { status: 400 });
+    }
+
     const sourcePlatform = mapearSourcePlatform(
       normalizado.plataforma_origem,
       normalizado.link_inscricao
@@ -95,6 +110,8 @@ export async function POST(request: Request): Promise<Response> {
       ingestionMethod: 'manual_submit',
       verificationStatus: 'pending_review',
       sourcePlatformOverride: sourcePlatform,
+      statusNovo: 'rascunho',
+      naoInventarModalidades: true,
     });
 
     await Promise.all([
@@ -115,7 +132,7 @@ export async function POST(request: Request): Promise<Response> {
         inserted_count: inseridos,
         updated_count: atualizados,
         skipped_duplicates: duplicados,
-        details: `Envio rápido 30s: "${normalizado.titulo}" (${normalizado.plataforma_origem})`,
+        details: `Envio rápido 30s pendente de conferência: "${normalizado.titulo}" · contato organizador: ${contatoOrganizador}`,
       }),
     ]);
 

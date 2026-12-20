@@ -18,7 +18,7 @@ respeitando robots.txt e com ritmo razoável de requisições.
 | OTicket Play | API pública de eventos | 06:00 |
 | Ranking BT | listagem pública (link LetzPlay) | 06:00 |
 | Sympla | busca pública por termos de raquete | 06:00 |
-| LetzPlay | hubs públicos `letzplay.me/<hub>/tourneys` em rotação de 2 dias (115 hubs conhecidos, federações/circuitos todo dia), 1 requisição por hub, concorrência 2 e retry lento dos bloqueados (Cloudflare responde 403 a rajada de IP de datacenter; `tournaments?filter=open` lista categorias, não torneios — não usar), detalhe só de torneio com inscrição aberta; descarta já começado, prazo vencido e fechado para membros | 06:20 |
+| LetzPlay | **coleta direta pausada em 20/12/2026** — Termos de Uso cláusulas 5.1/5.3 vedam robôs/scrapers, sincronização e produto derivado sem licença escrita; cron removido e nenhuma requisição é feita. Canal vigente: envio do organizador (link + dados mínimos + confirmação de aberto/prazo, entra como rascunho pendente de conferência) e descoberta indireta em páginas de terceiros que já sincronizamos, sem inventar cidade/categoria/prazo | — |
 
 Fonte que retorna 0 ou falha gera log `parcial`/`erro` com ALERTA no painel
 `/sincronizar` — nunca "ok" silencioso.
@@ -70,7 +70,7 @@ inscrições e **flag explícita de torneio público/aberto x interno de membros
 | 6 | OTicket Play | automática diária 06h | API pública |
 | 7 | Ranking BT | automática diária 06h | listagem pública |
 | 8 | Sympla | automática diária 06h | busca pública |
-| 9 | LetzPlay | automática diária 06h20 | hubs públicos em rotação (107 hubs) |
+| 9 | LetzPlay | coleta direta pausada (termos) | sem API/sitemap/embed oficial de torneios; Termos 5.1/5.3 exigem licença escrita. Envio do organizador + descoberta indireta; parceria/feed é a decisão restante |
 | 10 | ITF World Tennis Tour (M/F) | automática diária 06h | mesma API ITF, circuitos MT/WT, só Brasil |
 | 11 | FIP Padel | automática diária 06h (monitor) | calendário público por ano liberado no robots; entra quando houver etapa no Brasil |
 | 12 | Tournify | automática diária 06h (monitor) | Explore público; só raquete no Brasil (hoje base europeia) |
@@ -118,3 +118,23 @@ abertas, página 2 nos hubs prioritários, rotação de 2 dias (115 hubs) e
 mais páginas de detalhe por rodada; Sympla com mais termos e cidades;
 FIP lendo ano corrente e seguinte; Tournify lendo 3 páginas do Explore;
 zeros genuínos deixaram de gerar falso ALERTA no painel.
+
+
+## LetzPlay — rota lícita (20/12/2026)
+
+Evidência: rodada corrigida leu 10/61 hubs, 51 sem resposta, 75 bloqueios
+403/429 e 0 candidatos — bloqueio por IP de datacenter, não por ritmo.
+Os Termos de Uso oficiais (letzplay.me/about/tos), cláusulas 5.1 e 5.3,
+vedam agentes automatizados/scrapers, sincronização e exploração em
+produto derivado sem autorização prévia expressa por escrito. Não há API
+pública documentada, sitemap de torneios nem embed oficial de listagem;
+`embed.letzplay.me` serve páginas individuais já conhecidas, o que não
+autoriza coleta em massa. Espalhar hubs/horários não resolve IP nem termos.
+
+Rota vigente: (1) organizador envia link + nome, esporte, arena,
+cidade/UF, datas, prazo, categorias, formatos, contato e confirmação de
+torneio aberto com inscrições abertas — entra `rascunho`/`pending_review`,
+fora do site até conferência; (2) descoberta indireta (ex.: Ranking BT)
+só publica campos afirmados pela página de terceiro, sem padrões
+inventados. Cards já existentes não são apagados por esta mudança;
+sem coleta direta eles envelhecem e saem pela regra D+1.
