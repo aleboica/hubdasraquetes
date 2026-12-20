@@ -140,8 +140,10 @@ export function TorneioCard({
     (daysUntilDeadline >= 0 && daysUntilDeadline <= 3) ||
     (daysUntilStart >= 0 && daysUntilStart <= 5);
 
-  // Uma única linha de chips no card: formatos + categorias, no máximo
-  // 2 visíveis e chip "+N" para o restante, sem quebrar de linha.
+  // Até duas linhas de chips no card: formatos + categorias. A seleção
+  // simula a quebra de linha com largura conservadora (a do card mais
+  // estreito da grade) já contando o chip "+N", para ele nunca cair
+  // numa terceira linha nem ficar cortado na borda.
   const chips = [
     ...(torneio.modalidades ?? []).map((fmt) => ({ rotulo: fmt, formato: true })),
     ...(torneio.categorias ?? []).map((cat) => ({
@@ -149,7 +151,32 @@ export function TorneioCard({
       formato: false,
     })),
   ];
-  const chipsVisiveis = chips.slice(0, 2);
+  const LARGURA_CHIPS = 228;
+  const larguraChip = (rotulo: string) => rotulo.length * 6.8 + 24;
+  const cabeEmDuasLinhas = (rotulos: string[]) => {
+    let linhas = 1;
+    let usado = 0;
+    for (const rotulo of rotulos) {
+      const largura = Math.min(larguraChip(rotulo), LARGURA_CHIPS);
+      if (usado > 0 && usado + 6 + largura > LARGURA_CHIPS) {
+        linhas += 1;
+        usado = largura;
+      } else {
+        usado += (usado > 0 ? 6 : 0) + largura;
+      }
+      if (linhas > 2) return false;
+    }
+    return true;
+  };
+  let totalVisiveis = Math.min(chips.length, 6);
+  while (totalVisiveis > 1) {
+    const extras = chips.length - totalVisiveis;
+    const rotulos = chips.slice(0, totalVisiveis).map((chip) => chip.rotulo);
+    if (extras > 0) rotulos.push(`+${extras}`);
+    if (cabeEmDuasLinhas(rotulos)) break;
+    totalVisiveis -= 1;
+  }
+  const chipsVisiveis = chips.slice(0, totalVisiveis);
   const chipsExtras = Math.max(0, chips.length - chipsVisiveis.length);
 
   function handleMouseMove(e: MouseEvent<HTMLElement>) {
@@ -301,14 +328,16 @@ export function TorneioCard({
           </div>
         </div>
 
-        {/* Formatos & Categorias: uma linha só, resto vira chip "+N" */}
+        {/* Formatos & Categorias: até duas linhas, resto vira chip "+N".
+            Altura reservada de duas linhas para os cards da grade
+            ficarem alinhados sem espaço morto grande. */}
         {chipsVisiveis.length > 0 && (
-          <div className="mt-3 flex flex-nowrap items-center gap-1.5 overflow-hidden">
+          <div className="mt-3 flex h-[54px] flex-wrap content-start items-start gap-1.5">
             {chipsVisiveis.map((chip) => (
               <span
                 key={`${chip.formato ? 'fmt' : 'cat'}-${chip.rotulo}`}
                 className={cn(
-                  'shrink-0 rounded-md px-2.5 py-1 text-xs whitespace-nowrap',
+                  'max-w-full truncate rounded-md px-2.5 py-1 text-xs whitespace-nowrap',
                   chip.formato
                     ? cn(
                         'font-semibold',
