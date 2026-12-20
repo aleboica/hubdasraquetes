@@ -300,22 +300,28 @@ export function detectarPlataformaPorUrl(url: string): string {
   if (!trimmed) return 'Site Oficial';
   try {
     const hostname = new URL(trimmed).hostname.replace(/^www\./, '').toLowerCase();
+    if (hostname.includes('sportscore')) return 'SportScore';
+    if (hostname.includes('gripo') || hostname.includes('grippo')) return 'Gripo';
+    if (hostname.includes('boraproplay')) return 'BoraProPlay';
+    if (hostname.includes('placar.app') || hostname.includes('placarapp')) return 'Placar.app';
+    if (hostname.includes('mundodoatleta') || hostname.includes('rankingbrasil')) return 'Ranking Brasil';
+    if (hostname.includes('protorneios')) return 'Pró Torneios';
+    if (hostname.includes('ticketsports')) return 'Ticket Sports';
+    if (hostname.includes('cbbtennis') || hostname.includes('cbbt') || hostname.includes('spbttour') || hostname.includes('spbt')) return 'CBBT / SPBT Tour';
+    if (hostname.includes('playtomic')) return 'Playtomic';
+    if (hostname.includes('rankedin')) return 'RankedIn';
     if (hostname.includes('letzplay')) return 'LetzPlay';
     if (hostname.includes('oticketplay') || hostname.includes('oticket')) return 'OTicket Play';
     if (hostname.includes('caasp')) return 'CAASP';
     if (hostname.includes('totalticket')) return 'Total Tickets';
-    if (hostname.includes('spbttour')) return 'SPBT Tour';
-    if (hostname.includes('torneiosja')) return 'Torneios Já';
+    if (hostname.includes('torneiosja') || hostname.includes('torneioja')) return 'Torneios Já';
     if (hostname.includes('rankingbt')) return 'Ranking BT';
-    if (hostname.includes('boraproplay')) return 'Bora Pro Play';
     if (hostname.includes('tenisintegrado')) return 'Tênis Integrado';
-    if (hostname.includes('grippo')) return 'Grippo';
-    if (hostname.includes('rankedin')) return 'RankedIn';
+    if (hostname.includes('pickleballintegrado')) return 'Pickleball Integrado';
+    if (hostname.includes('cobrapa')) return 'COBRAPA';
     if (hostname.includes('sympla')) return 'Sympla';
-    if (hostname.includes('ticketsports')) return 'Ticket Sports';
     if (hostname.includes('tournify')) return 'Tournify';
     if (hostname.includes('cbt-tenis') || hostname === 'cbt.org.br') return 'CBT';
-    if (hostname.includes('hubraquets')) return 'HubRaquets';
     return hostname || 'Site Oficial';
   } catch {
     return 'Site Oficial';

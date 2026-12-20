@@ -7,6 +7,7 @@ import {
   Eye,
   MapPin,
   MessageCircle,
+  PencilLine,
   Tag,
   Trophy,
 } from 'lucide-react';
@@ -20,11 +21,16 @@ import {
   trackWhatsAppShare,
 } from '@/lib/torneios';
 import { cn, sanitizeExternalUrl } from '@/lib/utils';
+import {
+  formatPlatformDisplayBadge,
+  isNonAutoReadableTournament,
+} from '@/services/ingestion';
 
 interface TorneioCardProps {
   torneio: Torneio;
   previewMode?: boolean;
   onQuickView?: (torneio: Torneio) => void;
+  onRequestUpdate?: (torneio: Torneio) => void;
   isDark?: boolean;
 }
 
@@ -45,11 +51,14 @@ export function TorneioCard({
   torneio,
   previewMode = false,
   onQuickView,
+  onRequestUpdate,
   isDark = false,
 }: TorneioCardProps) {
   const estilo = ESPORTE_ESTILOS[torneio.esporte] ?? ESPORTE_ESTILOS['Beach Tennis'];
   const safeInscricaoUrl = sanitizeExternalUrl(torneio.link_inscricao);
   const whatsAppUrl = buildWhatsAppShareUrl(torneio);
+  const platformLabel = formatPlatformDisplayBadge(torneio.plataforma_origem);
+  const permiteCorrecaoRapida = isNonAutoReadableTournament(torneio);
 
   const dataFimRef = torneio.data_fim || torneio.data_inicio;
   const dataFimBR = formatDataBR(dataFimRef);
@@ -259,12 +268,21 @@ export function TorneioCard({
       {/* Rodapé do Card */}
       <div className="relative z-10 mt-auto border-t border-white/10 bg-[#0A0A0A]/80 px-5 py-4">
         <div className="mb-3 flex items-center justify-between gap-2 text-xs">
-          <span className="truncate font-normal text-[#A1A1AA]">
-            Origem{' '}
-            <strong className="font-semibold text-[#F8F7F4]">
-              {torneio.plataforma_origem}
-            </strong>
+          <span className="inline-flex items-center gap-1.5 truncate rounded-full border border-white/12 bg-white/[0.04] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#D4D4D8]">
+            Via <strong className="font-semibold text-[#A3E635]">{platformLabel}</strong>
           </span>
+
+          {!previewMode && permiteCorrecaoRapida && onRequestUpdate && (
+            <button
+              type="button"
+              onClick={() => onRequestUpdate(torneio)}
+              title="Atualizar informações deste torneio"
+              className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[#A1A1AA] transition-colors hover:text-[#A3E635] cursor-pointer"
+            >
+              <PencilLine className="h-3 w-3" />
+              Atualizar info
+            </button>
+          )}
         </div>
 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">

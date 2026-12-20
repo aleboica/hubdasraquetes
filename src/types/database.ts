@@ -34,6 +34,15 @@ export interface ArenaOrganizador {
 
 export type StatusTorneio = 'publicado' | 'rascunho' | 'encerrado' | 'cancelado';
 
+export type IngestionMethod =
+  | 'api_feed'
+  | 'url_parser'
+  | 'pdf_import'
+  | 'manual_submit'
+  | 'admin_batch';
+
+export type VerificationStatus = 'verified' | 'pending_review' | 'needs_update';
+
 export interface Torneio {
   id: string;
   organizador_id: string | null;
@@ -60,6 +69,43 @@ export interface Torneio {
   cliques_inscricao: number;
   compartilhamentos_whatsapp: number;
   ultima_sincronizacao: string;
+  created_at: string;
+  external_key?: string | null;
+  source_platform?: string | null;
+  source_url?: string | null;
+  source_external_id?: string | null;
+  ingestion_method?: IngestionMethod;
+  verification_status?: VerificationStatus;
+  dedupe_key?: string | null;
+}
+
+export interface IngestionSource {
+  slug: string;
+  name: string;
+  display_label: string;
+  aliases: string[];
+  priority: 'high' | 'medium' | 'low';
+  integration_type: 'automatica' | 'url_pdf' | 'formulario_parceria';
+  default_method: IngestionMethod;
+  auto_readable: boolean;
+  official_url: string | null;
+  sports: string[];
+  notes: string | null;
+  last_synced_at: string | null;
+  active: boolean;
+  created_at: string;
+}
+
+export interface IngestionLog {
+  id: string;
+  source_platform: string;
+  ingestion_method: IngestionMethod;
+  status: string;
+  received_count: number;
+  inserted_count: number;
+  updated_count: number;
+  skipped_duplicates: number;
+  details: string | null;
   created_at: string;
 }
 

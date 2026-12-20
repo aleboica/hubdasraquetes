@@ -100,26 +100,118 @@ export function detectarPlataforma(url: string): string {
   } catch {
     host = url.toLowerCase();
   }
+  if (host.includes('sportscore')) return 'SportScore';
+  if (host.includes('gripo') || host.includes('grippo')) return 'Gripo';
+  if (host.includes('boraproplay')) return 'BoraProPlay';
+  if (host.includes('placar.app') || host.includes('placarapp')) return 'Placar.app';
+  if (host.includes('mundodoatleta') || host.includes('rankingbrasil')) return 'Ranking Brasil';
+  if (host.includes('protorneios')) return 'Pró Torneios';
+  if (host.includes('ticketsports')) return 'Ticket Sports';
+  if (host.includes('cbbtennis') || host.includes('cbbt') || host.includes('spbttour') || host.includes('spbt')) {
+    return 'CBBT / SPBT Tour';
+  }
+  if (host.includes('playtomic')) return 'Playtomic';
+  if (host.includes('rankedin')) return 'RankedIn';
   if (host === 'letzplay.me' || host.endsWith('.letzplay.me') || host.includes('letzplay.')) {
     return 'LetzPlay';
   }
   if (host.includes('oticketplay') || host.includes('oticket')) return 'OTicket Play';
-  if (host.includes('spbttour') || host.includes('spbt')) return 'SPBT Tour';
   if (host.includes('caasp')) return 'CAASP';
   if (host.includes('totalticket')) return 'Total Tickets';
   if (host.includes('torneiosja') || host.includes('torneioja')) return 'Torneios Já';
   if (host.includes('rankingbt')) return 'Ranking BT';
-  if (host.includes('boraproplay')) return 'Bora Pro Play';
   if (host.includes('tenisintegrado')) return 'Tênis Integrado';
   if (host.includes('pickleballintegrado')) return 'Pickleball Integrado';
   if (host.includes('cobrapa')) return 'COBRAPA';
-  if (host.includes('grippo')) return 'Grippo';
-  if (host.includes('rankedin')) return 'RankedIn';
   if (host.includes('sympla')) return 'Sympla';
-  if (host.includes('ticketsports')) return 'Ticket Sports';
   if (host.includes('tournify')) return 'Tournify';
   if (host.includes('cbt-tenis') || host.includes('cbtenis')) return 'CBT';
   return 'Site Oficial';
+}
+
+const STOPWORDS_DEDUPE = new Set([
+  'torneio',
+  'campeonato',
+  'etapa',
+  'open',
+  'copa',
+  'circuito',
+  'aberto',
+  'de',
+  'da',
+  'do',
+  'das',
+  'dos',
+  'em',
+  'na',
+  'no',
+  'e',
+  'beach',
+  'tennis',
+  'tenis',
+  'padel',
+  'pickleball',
+  'bt',
+]);
+
+export function mapearSourcePlatform(plataformaOrigem: string, url = ''): string {
+  const norm = normalizarTextoComparacao(`${plataformaOrigem} ${url}`);
+  if (norm.includes('sportscore')) return 'sportscore';
+  if (norm.includes('gripo') || norm.includes('grippo')) return 'gripo';
+  if (norm.includes('boraproplay') || norm.includes('bora pro play')) return 'boraproplay';
+  if (norm.includes('placar.app') || norm.includes('placar app') || norm.includes('placarapp')) return 'placar_app';
+  if (norm.includes('ranking brasil') || norm.includes('mundo do atleta') || norm.includes('mundodoatleta')) return 'ranking_brasil';
+  if (norm.includes('pro torneios') || norm.includes('protorneios')) return 'pro_torneios';
+  if (norm.includes('ticket sports') || norm.includes('ticketsports')) return 'ticket_sports';
+  if (norm.includes('cbbt') || norm.includes('spbt')) return 'cbbt_spbt';
+  if (norm.includes('playtomic')) return 'playtomic';
+  if (norm.includes('rankedin')) return 'rankedin';
+  if (norm.includes('letzplay')) return 'letzplay';
+  if (norm.includes('tenis integrado') || /\bcbt\b/.test(norm)) return 'tenis_integrado';
+  if (norm.includes('torneios ja') || norm.includes('torneioja') || norm.includes('torneio ja')) return 'torneio_ja';
+  if (norm.includes('cobrapa')) return 'cobrapa';
+  if (norm.includes('itf')) return 'itf_bt';
+  if (norm.includes('pickleball integrado')) return 'pickleball_integrado';
+  if (norm.includes('oticket')) return 'oticket_play';
+  if (norm.includes('ranking bt') || norm.includes('rankingbt')) return 'ranking_bt';
+  if (norm.includes('sympla')) return 'sympla';
+  if (norm.includes('caasp') || norm.includes('total ticket')) return 'caasp';
+  if (norm.includes('tournify')) return 'tournify';
+  return 'manual_form';
+}
+
+export function gerarDedupeKey(input: {
+  esporte: string;
+  data_inicio: string;
+  cidade: string;
+  estado: string;
+  titulo: string;
+  local_nome?: string | null;
+}): string {
+  const espSlug = normalizarTextoComparacao(input.esporte)
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  const dataSlug = (input.data_inicio || '').slice(0, 10);
+  const ufSlug = (normalizarUFEstrita(input.estado) ?? 'SP').toLowerCase();
+  const cidadeSlug = normalizarTextoComparacao(input.cidade || 'sp')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+
+  const baseTexto = normalizarTextoComparacao(input.titulo || input.local_nome || '')
+    .replace(/[^a-z0-9\s]+/g, ' ')
+    .split(/\s+/)
+    .filter((tok) => tok.length > 1 && !STOPWORDS_DEDUPE.has(tok))
+    .slice(0, 7)
+    .join('-');
+
+  const nomeCore =
+    baseTexto ||
+    normalizarTextoComparacao(input.titulo || input.local_nome || 'etapa')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 60);
+
+  return `${espSlug}|${dataSlug}|${ufSlug}-${cidadeSlug}|${nomeCore}`.slice(0, 220);
 }
 
 export function normalizarEsporteExplicito(raw: string | null | undefined): EsporteSync | null {
@@ -359,16 +451,24 @@ export function extrairCategorias(texto: string): string[] {
 export function extrairModalidades(texto: string, esporte?: EsporteSync | null): string[] {
   const norm = normalizarTextoComparacao(texto);
   const mods: string[] = [];
-  if (norm.includes('masculin')) mods.push('Masculino');
-  if (norm.includes('feminin')) mods.push('Feminino');
-  if (norm.includes('mist')) mods.push('Mista');
   if (norm.includes('simples')) mods.push('Simples');
-  if (norm.includes('dupla')) mods.push('Duplas');
+  if (norm.includes('dupla masculina') || norm.includes('duplas masculinas') || norm.includes('masculin')) {
+    mods.push('Dupla Masculina');
+  }
+  if (norm.includes('dupla feminina') || norm.includes('duplas femininas') || norm.includes('feminin')) {
+    mods.push('Dupla Feminina');
+  }
+  if (norm.includes('mist')) mods.push('Mista');
+  if (norm.includes('super 8') || norm.includes('super8')) mods.push('Super 8');
+  if (norm.includes('rei da praia') || norm.includes('rainha da praia') || norm.includes('rei/rainha')) {
+    mods.push('Rei/Rainha da Praia');
+  }
+  if (mods.length === 0 && norm.includes('dupla')) mods.push('Dupla Masculina', 'Dupla Feminina');
   if (mods.length > 0) return Array.from(new Set(mods));
   if (esporte === 'Tênis') {
-    return ['Simples Masculino', 'Simples Feminino', 'Duplas'];
+    return ['Simples', 'Dupla Masculina', 'Dupla Feminina'];
   }
-  return ['Duplas Masculina', 'Duplas Feminina', 'Duplas Mista'];
+  return ['Dupla Masculina', 'Dupla Feminina', 'Mista'];
 }
 
 export function extrairValorInscricao(texto: string): string | null {
@@ -659,7 +759,7 @@ export function prepararTorneioManual(t: Record<string, unknown>): ResultadoPrep
       ok: false,
       code: 'esporte_obrigatorio',
       error:
-        'Selecione a modalidade do torneio (Tênis, Beach Tennis ou Pickleball). O sistema não assume Beach Tennis automaticamente.',
+        'Selecione a modalidade do torneio (Beach Tennis, Tênis, Padel ou Pickleball).',
     };
   }
 

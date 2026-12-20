@@ -2,6 +2,15 @@ export type EsporteSync = 'Beach Tennis' | 'Tênis' | 'Padel' | 'Pickleball';
 
 export type StatusTorneioSync = 'publicado' | 'rascunho' | 'encerrado' | 'cancelado';
 
+export type IngestionMethodSync =
+  | 'api_feed'
+  | 'url_parser'
+  | 'pdf_import'
+  | 'manual_submit'
+  | 'admin_batch';
+
+export type VerificationStatusSync = 'verified' | 'pending_review' | 'needs_update';
+
 export interface TorneioNormalizado {
   external_key: string;
   titulo: string;
@@ -21,6 +30,12 @@ export interface TorneioNormalizado {
   premiacao: string | null;
   descricao: string | null;
   imagem_url: string | null;
+  source_platform?: string;
+  source_url?: string | null;
+  source_external_id?: string | null;
+  ingestion_method?: IngestionMethodSync;
+  verification_status?: VerificationStatusSync;
+  dedupe_key?: string;
   /** Status explícito vindo da fonte (quando omitido, novos entram como 'publicado' e existentes preservam o status atual) */
   status?: StatusTorneioSync | null;
   /** Metadados opcionais para evitar sobrescrever campos válidos com fallbacks em atualizações parciais */

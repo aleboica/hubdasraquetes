@@ -1,17 +1,26 @@
 import { neon } from '@neondatabase/serverless';
-import type { SyncSourceSummary, TorneioNormalizado } from './types.js';
+import type {
+  IngestionMethodSync,
+  SyncSourceSummary,
+  TorneioNormalizado,
+  VerificationStatusSync,
+} from './types.js';
 import {
   classificarEsporte,
   detectarPlataforma,
   extrairCategorias,
   extrairModalidades,
   extrairValorInscricao,
+  gerarDedupeKey,
+  mapearSourcePlatform,
+  normalizarDataISO,
+  normalizarUFEstrita,
   normalizarUrlSegura,
   stripHtml,
 } from './normalizer.js';
 import { parseSymplaEventHtml } from './sources/sympla.js';
 
-function getSql() {
+export function getSql() {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) {
     throw new Error('Variável de ambiente DATABASE_URL não configurada no servidor.');
@@ -19,28 +28,69 @@ function getSql() {
   return neon(databaseUrl);
 }
 
-export async function upsertTorneios(itens: TorneioNormalizado[]): Promise<{
+export interface UpsertOptions {
+  ingestionMethod?: IngestionMethodSync;
+  verificationStatus?: VerificationStatusSync;
+  sourcePlatformOverride?: string;
+  skipExistingByDedupeKey?: boolean;
+}
+
+export async function upsertTorneios(
+  itens: TorneioNormalizado[],
+  options: UpsertOptions = {}
+): Promise<{
   inseridos: number;
   atualizados: number;
+  duplicados: number;
 }> {
-  if (itens.length === 0) return { inseridos: 0, atualizados: 0 };
+  if (itens.length === 0) return { inseridos: 0, atualizados: 0, duplicados: 0 };
   const sql = getSql();
 
   let inseridos = 0;
   let atualizados = 0;
+  let duplicados = 0;
 
   for (const t of itens) {
-    // Evita duplicidade caso o mesmo link oficial já exista sob outra external_key (ex.: Ranking BT x LetzPlay)
-    const existentePorLink = await sql`
-      SELECT id, external_key
+    const sourcePlatform =
+      options.sourcePlatformOverride ||
+      t.source_platform ||
+      mapearSourcePlatform(t.plataforma_origem, t.link_inscricao);
+    const sourceUrl = t.source_url || t.link_inscricao;
+    const sourceExternalId = t.source_external_id || t.external_key;
+    const ingestionMethod: IngestionMethodSync =
+      options.ingestionMethod || t.ingestion_method || 'api_feed';
+    const verificationStatus: VerificationStatusSync =
+      options.verificationStatus || t.verification_status || 'verified';
+    const dedupeKey =
+      t.dedupe_key ||
+      gerarDedupeKey({
+        esporte: t.esporte,
+        data_inicio: t.data_inicio,
+        cidade: t.cidade,
+        estado: t.estado,
+        titulo: t.titulo,
+        local_nome: t.local_nome,
+      });
+
+    // 1. Verifica duplicidade cruzada por link oficial OU dedupe_key sob outra external_key
+    const existenteCruzado = await sql`
+      SELECT id, external_key, dedupe_key
       FROM torneios
-      WHERE LOWER(RTRIM(link_inscricao, '/')) = LOWER(RTRIM(${t.link_inscricao}, '/'))
-        AND external_key IS DISTINCT FROM ${t.external_key}
+      WHERE external_key IS DISTINCT FROM ${t.external_key}
+        AND (
+          LOWER(RTRIM(link_inscricao, '/')) = LOWER(RTRIM(${t.link_inscricao}, '/'))
+          OR (dedupe_key IS NOT NULL AND dedupe_key = ${dedupeKey})
+        )
       LIMIT 1
     `;
 
-    if (existentePorLink.length > 0) {
-      const existingId = (existentePorLink[0] as { id: string }).id;
+    if (existenteCruzado.length > 0) {
+      if (options.skipExistingByDedupeKey) {
+        duplicados += 1;
+        continue;
+      }
+
+      const existingId = (existenteCruzado[0] as { id: string }).id;
       await sql`
         UPDATE torneios
         SET
@@ -55,9 +105,13 @@ export async function upsertTorneios(itens: TorneioNormalizado[]): Promise<{
           premiacao = COALESCE(${t.premiacao}, premiacao),
           descricao = COALESCE(${t.descricao}, descricao),
           imagem_url = COALESCE(${t.imagem_url}, imagem_url),
+          dedupe_key = COALESCE(dedupe_key, ${dedupeKey}),
+          source_platform = COALESCE(source_platform, ${sourcePlatform}),
+          source_url = COALESCE(source_url, ${sourceUrl}),
           ultima_sincronizacao = now()
         WHERE id = ${existingId}
       `;
+      duplicados += 1;
       atualizados += 1;
       continue;
     }
@@ -82,6 +136,12 @@ export async function upsertTorneios(itens: TorneioNormalizado[]): Promise<{
         premiacao,
         descricao,
         imagem_url,
+        source_platform,
+        source_url,
+        source_external_id,
+        ingestion_method,
+        verification_status,
+        dedupe_key,
         status,
         ultima_sincronizacao
       ) VALUES (
@@ -103,6 +163,12 @@ export async function upsertTorneios(itens: TorneioNormalizado[]): Promise<{
         ${t.premiacao},
         ${t.descricao},
         ${t.imagem_url},
+        ${sourcePlatform},
+        ${sourceUrl},
+        ${sourceExternalId},
+        ${ingestionMethod},
+        ${verificationStatus},
+        ${dedupeKey},
         'publicado',
         now()
       )
@@ -124,6 +190,12 @@ export async function upsertTorneios(itens: TorneioNormalizado[]): Promise<{
         premiacao = COALESCE(EXCLUDED.premiacao, torneios.premiacao),
         descricao = COALESCE(EXCLUDED.descricao, torneios.descricao),
         imagem_url = COALESCE(EXCLUDED.imagem_url, torneios.imagem_url),
+        source_platform = COALESCE(EXCLUDED.source_platform, torneios.source_platform),
+        source_url = COALESCE(EXCLUDED.source_url, torneios.source_url),
+        source_external_id = COALESCE(EXCLUDED.source_external_id, torneios.source_external_id),
+        ingestion_method = EXCLUDED.ingestion_method,
+        verification_status = EXCLUDED.verification_status,
+        dedupe_key = EXCLUDED.dedupe_key,
         status = 'publicado',
         ultima_sincronizacao = now()
       RETURNING (xmax = 0) AS inserted
@@ -134,7 +206,168 @@ export async function upsertTorneios(itens: TorneioNormalizado[]): Promise<{
     else atualizados += 1;
   }
 
-  return { inseridos, atualizados };
+  return { inseridos, atualizados, duplicados };
+}
+
+export async function registrarIngestionLog(entry: {
+  source_platform: string;
+  ingestion_method: IngestionMethodSync;
+  status: string;
+  received_count: number;
+  inserted_count: number;
+  updated_count: number;
+  skipped_duplicates: number;
+  details?: string | null;
+}): Promise<void> {
+  const sql = getSql();
+  try {
+    await sql`
+      INSERT INTO ingestion_logs (
+        source_platform,
+        ingestion_method,
+        status,
+        received_count,
+        inserted_count,
+        updated_count,
+        skipped_duplicates,
+        details
+      ) VALUES (
+        ${entry.source_platform},
+        ${entry.ingestion_method},
+        ${entry.status},
+        ${entry.received_count},
+        ${entry.inserted_count},
+        ${entry.updated_count},
+        ${entry.skipped_duplicates},
+        ${entry.details ?? null}
+      )
+    `;
+    await sql`
+      UPDATE ingestion_sources
+      SET last_synced_at = now()
+      WHERE slug = ${entry.source_platform}
+    `;
+  } catch (err) {
+    console.warn('[Hub das Raquetes] Falha ao gravar ingestion_log:', err);
+  }
+}
+
+export async function checarDuplicatasPorDedupeKey(dedupeKeys: string[]): Promise<string[]> {
+  const validKeys = Array.from(new Set(dedupeKeys.map((k) => k.trim()).filter(Boolean)));
+  if (validKeys.length === 0) return [];
+  const sql = getSql();
+  const rows = await sql`
+    SELECT DISTINCT dedupe_key
+    FROM torneios
+    WHERE dedupe_key = ANY(${validKeys})
+  `;
+  return rows
+    .map((r) => (r as { dedupe_key?: string | null }).dedupe_key ?? '')
+    .filter(Boolean);
+}
+
+export async function atualizarTorneioExistente(
+  torneioId: string,
+  torneio: TorneioNormalizado,
+  verificationStatus: VerificationStatusSync = 'pending_review'
+): Promise<boolean> {
+  const sql = getSql();
+  const dedupeKey =
+    torneio.dedupe_key ||
+    gerarDedupeKey({
+      esporte: torneio.esporte,
+      data_inicio: torneio.data_inicio,
+      cidade: torneio.cidade,
+      estado: torneio.estado,
+      titulo: torneio.titulo,
+      local_nome: torneio.local_nome,
+    });
+  const sourcePlatform =
+    torneio.source_platform ||
+    mapearSourcePlatform(torneio.plataforma_origem, torneio.link_inscricao);
+
+  const rows = await sql`
+    UPDATE torneios
+    SET
+      titulo = ${torneio.titulo},
+      esporte = ${torneio.esporte},
+      data_inicio = ${torneio.data_inicio},
+      data_fim = ${torneio.data_fim},
+      prazo_inscricao = COALESCE(${torneio.prazo_inscricao}::date, prazo_inscricao),
+      cidade = ${torneio.cidade},
+      estado = ${torneio.estado},
+      local_nome = ${torneio.local_nome},
+      endereco = COALESCE(${torneio.endereco}, endereco),
+      categorias = ${torneio.categorias},
+      modalidades = ${torneio.modalidades},
+      plataforma_origem = ${torneio.plataforma_origem},
+      link_inscricao = ${torneio.link_inscricao},
+      valor_inscricao = COALESCE(${torneio.valor_inscricao}, valor_inscricao),
+      premiacao = COALESCE(${torneio.premiacao}, premiacao),
+      descricao = COALESCE(${torneio.descricao}, descricao),
+      source_platform = ${sourcePlatform},
+      source_url = ${torneio.link_inscricao},
+      verification_status = ${verificationStatus},
+      dedupe_key = ${dedupeKey},
+      ultima_sincronizacao = now()
+    WHERE id = ${torneioId}::uuid
+    RETURNING id
+  `;
+  return rows.length > 0;
+}
+
+export async function listarFontesIngestaoStatus() {
+  const sql = getSql();
+  const [sources, contagens, logs] = await Promise.all([
+    sql`
+      SELECT
+        slug,
+        name,
+        display_label,
+        aliases,
+        priority,
+        integration_type,
+        default_method,
+        auto_readable,
+        official_url,
+        sports,
+        notes,
+        last_synced_at,
+        active
+      FROM ingestion_sources
+      ORDER BY
+        CASE priority WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END,
+        name ASC
+    `,
+    sql`
+      SELECT
+        COALESCE(source_platform, 'manual_form') AS source_platform,
+        plataforma_origem,
+        COUNT(*) FILTER (WHERE status = 'publicado' AND COALESCE(data_fim, data_inicio) >= CURRENT_DATE)::int AS ativos,
+        COUNT(*) FILTER (WHERE verification_status IN ('pending_review', 'needs_update'))::int AS pendentes_revisao,
+        MAX(ultima_sincronizacao) AS ultima_atualizacao
+      FROM torneios
+      GROUP BY COALESCE(source_platform, 'manual_form'), plataforma_origem
+    `,
+    sql`
+      SELECT
+        id,
+        source_platform,
+        ingestion_method,
+        status,
+        received_count,
+        inserted_count,
+        updated_count,
+        skipped_duplicates,
+        details,
+        created_at
+      FROM ingestion_logs
+      ORDER BY created_at DESC
+      LIMIT 25
+    `,
+  ]);
+
+  return { sources, contagens, logs };
 }
 
 export async function limparTorneiosAntigos(): Promise<number> {
@@ -143,7 +376,6 @@ export async function limparTorneiosAntigos(): Promise<number> {
     const rows = await sql`SELECT public.limpar_torneios_antigos() AS deletados`;
     return Number((rows[0] as { deletados?: number } | undefined)?.deletados ?? 0);
   } catch {
-    // Fallback direto caso o ambiente/branch ainda não tenha a função SQL criada
     const rows = await sql`
       DELETE FROM torneios
       WHERE COALESCE(data_fim, data_inicio) < CURRENT_DATE
@@ -236,6 +468,111 @@ function isHostPublicoSeguro(hostname: string): boolean {
   return h.includes('.');
 }
 
+function extrairJsonLdEvento(html: string): {
+  titulo?: string;
+  descricao?: string;
+  data_inicio?: string;
+  data_fim?: string;
+  local_nome?: string;
+  cidade?: string;
+  estado?: string;
+  imagem_url?: string;
+  valor_inscricao?: string;
+} {
+  const scripts = html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi);
+  for (const m of scripts) {
+    try {
+      const parsed = JSON.parse(m[1].trim()) as unknown;
+      const items = Array.isArray(parsed)
+        ? parsed
+        : parsed && typeof parsed === 'object' && Array.isArray((parsed as { '@graph'?: unknown[] })['@graph'])
+          ? ((parsed as { '@graph': unknown[] })['@graph'])
+          : [parsed];
+
+      for (const item of items) {
+        if (!item || typeof item !== 'object') continue;
+        const obj = item as Record<string, unknown>;
+        const tipo = String(obj['@type'] ?? '').toLowerCase();
+        if (!tipo.includes('event')) continue;
+
+        const titulo = typeof obj.name === 'string' ? stripHtml(obj.name) : undefined;
+        const descricao = typeof obj.description === 'string' ? stripHtml(obj.description) : undefined;
+        const data_inicio = normalizarDataISO(typeof obj.startDate === 'string' ? obj.startDate : '') ?? undefined;
+        const data_fim = normalizarDataISO(typeof obj.endDate === 'string' ? obj.endDate : '') ?? undefined;
+
+        let local_nome: string | undefined;
+        let cidade: string | undefined;
+        let estado: string | undefined;
+        if (obj.location && typeof obj.location === 'object') {
+          const loc = obj.location as Record<string, unknown>;
+          if (typeof loc.name === 'string') local_nome = stripHtml(loc.name);
+          if (loc.address && typeof loc.address === 'object') {
+            const addr = loc.address as Record<string, unknown>;
+            if (typeof addr.addressLocality === 'string') cidade = stripHtml(addr.addressLocality);
+            if (typeof addr.addressRegion === 'string') {
+              estado = normalizarUFEstrita(addr.addressRegion) ?? undefined;
+            }
+          }
+        }
+
+        let imagem_url: string | undefined;
+        if (typeof obj.image === 'string') {
+          imagem_url = normalizarUrlSegura(obj.image) ?? undefined;
+        } else if (Array.isArray(obj.image) && typeof obj.image[0] === 'string') {
+          imagem_url = normalizarUrlSegura(obj.image[0]) ?? undefined;
+        }
+
+        let valor_inscricao: string | undefined;
+        if (obj.offers && typeof obj.offers === 'object') {
+          const off = (Array.isArray(obj.offers) ? obj.offers[0] : obj.offers) as Record<string, unknown> | undefined;
+          if (off && (typeof off.price === 'number' || typeof off.price === 'string')) {
+            const num = Number(off.price);
+            if (!Number.isNaN(num) && num > 0) {
+              valor_inscricao = `R$ ${num.toFixed(2).replace('.', ',')}`;
+            }
+          }
+        }
+
+        return {
+          titulo,
+          descricao,
+          data_inicio,
+          data_fim,
+          local_nome,
+          cidade,
+          estado,
+          imagem_url,
+          valor_inscricao,
+        };
+      }
+    } catch {
+      // ignora JSON-LD malformado
+    }
+  }
+  return {};
+}
+
+function extrairDatasTextoHtml(texto: string): { data_inicio?: string; data_fim?: string } {
+  const matches = Array.from(texto.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(202[6-9])\b/g));
+  if (matches.length === 0) return {};
+  const d1 = normalizarDataISO(`${matches[0][1]}/${matches[0][2]}/${matches[0][3]}`) ?? undefined;
+  const d2 =
+    matches.length > 1
+      ? normalizarDataISO(`${matches[1][1]}/${matches[1][2]}/${matches[1][3]}`) ?? d1
+      : d1;
+  return { data_inicio: d1, data_fim: d2 };
+}
+
+function extrairCidadeUfTextoHtml(texto: string): { cidade?: string; estado?: string } {
+  const m = texto.match(
+    /\b([A-ZÀ-Ú][a-zà-ú]+(?:\s+(?:de|da|do|das|dos|[A-ZÀ-Ú][a-zà-ú]+)){0,3})\s*[-/]\s*([A-Z]{2})\b/
+  );
+  if (!m) return {};
+  const uf = normalizarUFEstrita(m[2]);
+  if (!uf) return {};
+  return { cidade: m[1].trim(), estado: uf };
+}
+
 export async function previewTournamentUrl(
   rawUrl: string,
   fetchImpl: typeof fetch = fetch
@@ -251,6 +588,7 @@ export async function previewTournamentUrl(
   }
 
   const plataforma = detectarPlataforma(safeUrl);
+  const sourcePlatform = mapearSourcePlatform(plataforma, safeUrl);
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 9000);
@@ -268,15 +606,15 @@ export async function previewTournamentUrl(
         leitura_automatica: false,
         esporte_identificado: false,
         esporte: null,
-        aviso: `A plataforma ${plataforma} não permitiu leitura automática (HTTP ${res.status}). Plataforma detectada automaticamente — selecione o esporte (Tênis, Beach Tennis ou Pickleball) e preencha os campos abaixo para publicar.`,
+        aviso: `A plataforma ${plataforma} não permitiu leitura automática (HTTP ${res.status}). Plataforma detectada automaticamente — selecione o esporte e complete os campos abaixo (ou cole o texto do WhatsApp/Instagram).`,
         plataforma_origem: plataforma,
+        source_platform: sourcePlatform,
         link_inscricao: safeUrl,
       };
     }
 
     const html = await res.text();
 
-    // Se for Sympla, aproveita parser estruturado completo
     if (plataforma === 'Sympla') {
       const symplaItem = parseSymplaEventHtml(html, safeUrl);
       if (symplaItem) {
@@ -284,10 +622,13 @@ export async function previewTournamentUrl(
           leitura_automatica: true,
           esporte_identificado: true,
           aviso: 'Dados completos extraídos automaticamente da página pública da Sympla.',
+          source_platform: sourcePlatform,
           ...symplaItem,
         };
       }
     }
+
+    const jsonLd = extrairJsonLdEvento(html);
 
     const meta = (key: string) => {
       const m =
@@ -297,21 +638,29 @@ export async function previewTournamentUrl(
     };
 
     const titleTag = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-    const titulo = meta('og:title') || meta('twitter:title') || (titleTag ? stripHtml(titleTag[1]) : '');
-    const descricao = meta('og:description') || meta('description') || '';
-    const imagem = normalizarUrlSegura(meta('og:image') || meta('twitter:image'));
+    const titulo =
+      jsonLd.titulo ||
+      meta('og:title') ||
+      meta('twitter:title') ||
+      (titleTag ? stripHtml(titleTag[1]) : '');
+    const descricao = jsonLd.descricao || meta('og:description') || meta('description') || '';
+    const imagem = jsonLd.imagem_url || normalizarUrlSegura(meta('og:image') || meta('twitter:image'));
 
-    const textoBase = `${titulo} ${descricao}`;
-    const esporte = classificarEsporte(titulo, descricao);
+    const textoCorpoLimpo = stripHtml(html).slice(0, 6000);
+    const textoBase = `${titulo} ${descricao} ${textoCorpoLimpo.slice(0, 1500)}`;
+    const esporte = classificarEsporte(titulo, descricao || textoCorpoLimpo.slice(0, 800));
     const esporteIdentificado = esporte !== null;
+
+    const datasExtraidas = extrairDatasTextoHtml(`${titulo} ${descricao} ${textoCorpoLimpo}`);
+    const localExtraido = extrairCidadeUfTextoHtml(`${titulo} ${descricao} ${textoCorpoLimpo}`);
 
     let aviso: string;
     if (titulo && esporteIdentificado) {
       aviso = `Metadados públicos lidos de ${plataforma}. Revise data, cidade e categorias antes de salvar.`;
     } else if (titulo) {
-      aviso = `Metadados públicos lidos de ${plataforma}, mas a modalidade não foi identificada automaticamente. Selecione o esporte (Tênis, Beach Tennis ou Pickleball) antes de salvar.`;
+      aviso = `Metadados públicos lidos de ${plataforma}. Selecione a modalidade (Beach Tennis, Tênis, Padel ou Pickleball) antes de salvar.`;
     } else {
-      aviso = `Página carregada sem metadados públicos estruturados. Selecione o esporte (Tênis, Beach Tennis ou Pickleball) e complete os dados abaixo.`;
+      aviso = `Página carregada sem metadados públicos estruturados (${plataforma}). Complete os dados abaixo ou cole o texto do WhatsApp/Instagram.`;
     }
 
     return {
@@ -320,11 +669,17 @@ export async function previewTournamentUrl(
       aviso,
       titulo,
       esporte,
+      data_inicio: jsonLd.data_inicio || datasExtraidas.data_inicio,
+      data_fim: jsonLd.data_fim || datasExtraidas.data_fim,
+      cidade: jsonLd.cidade || localExtraido.cidade,
+      estado: jsonLd.estado || localExtraido.estado,
+      local_nome: jsonLd.local_nome,
       plataforma_origem: plataforma,
+      source_platform: sourcePlatform,
       link_inscricao: safeUrl,
       descricao: descricao || null,
-      imagem_url: imagem,
-      valor_inscricao: extrairValorInscricao(textoBase),
+      imagem_url: imagem ?? null,
+      valor_inscricao: jsonLd.valor_inscricao || extrairValorInscricao(textoBase),
       categorias: extrairCategorias(textoBase),
       modalidades: extrairModalidades(textoBase, esporte),
     };
@@ -333,8 +688,9 @@ export async function previewTournamentUrl(
       leitura_automatica: false,
       esporte_identificado: false,
       esporte: null,
-      aviso: `Não foi possível ler automaticamente ${plataforma}. A plataforma foi detectada pela URL — selecione o esporte (Tênis, Beach Tennis ou Pickleball) e complete os dados abaixo.`,
+      aviso: `Não foi possível ler automaticamente ${plataforma}. Complete os campos abaixo ou cole o texto do WhatsApp/Instagram.`,
       plataforma_origem: plataforma,
+      source_platform: sourcePlatform,
       link_inscricao: safeUrl,
     };
   } finally {

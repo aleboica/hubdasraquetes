@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Calendar, Menu, Moon, Sun, X } from 'lucide-react';
+import { Calendar, Menu, Moon, Plus, Sun, X } from 'lucide-react';
 import { Logo } from '@/components/Logo';
 import { cn } from '@/lib/utils';
 
@@ -8,6 +8,7 @@ interface NavbarProps {
   totalTorneios?: number | null;
   isDark?: boolean;
   onToggleTheme?: () => void;
+  onEnviarTorneio?: () => void;
 }
 
 const NAV_LINKS = [
@@ -18,7 +19,12 @@ const NAV_LINKS = [
   { href: '#quem-somos', label: 'Quem Somos' },
 ];
 
-export function Navbar({ totalTorneios, isDark = false, onToggleTheme }: NavbarProps) {
+export function Navbar({
+  totalTorneios,
+  isDark = false,
+  onToggleTheme,
+  onEnviarTorneio,
+}: NavbarProps) {
   const location = useLocation();
   const isHome = location.pathname === '/';
   const [menuAberto, setMenuAberto] = useState(false);
@@ -93,10 +99,21 @@ export function Navbar({ totalTorneios, isDark = false, onToggleTheme }: NavbarP
             </span>
           )}
 
+          {onEnviarTorneio && (
+            <button
+              type="button"
+              onClick={onEnviarTorneio}
+              className="hidden h-10 items-center gap-1.5 rounded-full bg-[#A3E635] px-4 text-xs font-bold text-[#0A0A0A] transition-colors hover:bg-[#84CC16] sm:inline-flex cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Enviar torneio
+            </button>
+          )}
+
           {isHome ? (
             <span
               className={cn(
-                'inline-flex h-10 items-center rounded-full border px-4 font-mono text-xs font-semibold sm:px-5',
+                'hidden h-10 items-center rounded-full border px-3.5 font-mono text-[11px] font-semibold xl:inline-flex',
                 isDark
                   ? 'border-white/15 bg-white/5 text-[#D4D4D8]'
                   : 'border-zinc-200 bg-zinc-100 text-[#111111]'
@@ -145,6 +162,19 @@ export function Navbar({ totalTorneios, isDark = false, onToggleTheme }: NavbarP
                 {item.label}
               </a>
             ))}
+            {onEnviarTorneio && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuAberto(false);
+                  onEnviarTorneio();
+                }}
+                className="mt-2 flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#A3E635] px-4 text-sm font-bold text-[#0A0A0A] cursor-pointer"
+              >
+                <Plus className="h-4 w-4" />
+                Enviar torneio (30s)
+              </button>
+            )}
           </div>
         </nav>
       )}

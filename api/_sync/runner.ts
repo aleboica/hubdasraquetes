@@ -1,5 +1,6 @@
 import {
   limparTorneiosAntigos,
+  registrarIngestionLog,
   registrarSyncLog,
   upsertTorneios,
 } from './db.js';
@@ -16,6 +17,7 @@ import type { SyncRunReport, SyncSourceSummary, TorneioNormalizado } from './typ
 
 interface FonteColeta {
   nome: string;
+  slug: string;
   executar: () => Promise<{ itens: TorneioNormalizado[]; detalhes: string }>;
 }
 
@@ -26,34 +28,42 @@ export async function executarSincronizacaoCompleta(): Promise<SyncRunReport> {
   const listaFontes: FonteColeta[] = [
     {
       nome: 'Tênis Integrado (CBT / Federações)',
+      slug: 'tenis_integrado',
       executar: () => coletarTorneiosTenisIntegrado(12),
     },
     {
       nome: 'TorneioJá (Beach Tennis / Raquetes)',
+      slug: 'torneio_ja',
       executar: () => coletarTorneiosTorneioJa(),
     },
     {
       nome: 'Pickleball Integrado (CBP / Federações)',
+      slug: 'pickleball_integrado',
       executar: () => coletarTorneiosPickleballIntegrado(12),
     },
     {
       nome: 'COBRAPA (Padel Brasil)',
+      slug: 'cobrapa',
       executar: () => coletarTorneiosCobrapa(12),
     },
     {
       nome: 'ITF Beach Tennis Tour Brasil',
+      slug: 'itf_bt',
       executar: () => coletarTorneiosItfBeachTennis(),
     },
     {
       nome: 'OTicket Play (API pública)',
+      slug: 'oticket_play',
       executar: () => coletarTorneiosOTicketPlay(),
     },
     {
       nome: 'Ranking BT (Litoral SP / LetzPlay)',
+      slug: 'ranking_bt',
       executar: () => coletarTorneiosRankingBt(),
     },
     {
       nome: 'Sympla (público)',
+      slug: 'sympla',
       executar: () => coletarTorneiosSympla(50),
     },
   ];
@@ -61,6 +71,7 @@ export async function executarSincronizacaoCompleta(): Promise<SyncRunReport> {
   if (process.env.SYNC_CSV_URLS && process.env.SYNC_CSV_URLS.trim().length > 0) {
     listaFontes.push({
       nome: 'Feeds CSV / Google Sheets',
+      slug: 'manual_form',
       executar: () => coletarTorneiosCsvFeeds(),
     });
   }
@@ -69,7 +80,11 @@ export async function executarSincronizacaoCompleta(): Promise<SyncRunReport> {
     const f = listaFontes[idx];
     try {
       const resultado = await f.executar();
-      const { inseridos, atualizados } = await upsertTorneios(resultado.itens);
+      const { inseridos, atualizados, duplicados } = await upsertTorneios(resultado.itens, {
+        ingestionMethod: 'api_feed',
+        verificationStatus: 'verified',
+        sourcePlatformOverride: f.slug,
+      });
       const summary: SyncSourceSummary = {
         fonte: f.nome,
         encontrados: resultado.itens.length,
@@ -79,7 +94,19 @@ export async function executarSincronizacaoCompleta(): Promise<SyncRunReport> {
         status: 'ok',
         detalhes: resultado.detalhes,
       };
-      await registrarSyncLog(summary);
+      await Promise.all([
+        registrarSyncLog(summary),
+        registrarIngestionLog({
+          source_platform: f.slug,
+          ingestion_method: 'api_feed',
+          status: 'ok',
+          received_count: resultado.itens.length,
+          inserted_count: inseridos,
+          updated_count: atualizados,
+          skipped_duplicates: duplicados,
+          details: resultado.detalhes,
+        }),
+      ]);
       fontes.push(summary);
     } catch (err) {
       const summary: SyncSourceSummary = {

@@ -1,5 +1,9 @@
-import { ArrowUpRight, Mail, MessageCircle } from 'lucide-react';
+import { ArrowUpRight, Mail, MessageCircle, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+
+interface OrganizadoresSectionProps {
+  onEnviarTorneio?: () => void;
+}
 
 const WHATSAPP_ORGANIZADOR = `https://wa.me/5511930911488?text=${encodeURIComponent(
   'Olá! Sou organizador/arena e quero divulgar gratuitamente um torneio no Hub das Raquetes.'
@@ -11,7 +15,7 @@ const BENEFICIOS_ARENA = [
   'Card padronizado com botão Chamar Dupla pronto para compartilhamento no WhatsApp.',
 ];
 
-export function OrganizadoresSection() {
+export function OrganizadoresSection({ onEnviarTorneio }: OrganizadoresSectionProps) {
   return (
     <section
       id="organizadores"
@@ -57,14 +61,27 @@ export function OrganizadoresSection() {
           </ul>
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
-            <a href={WHATSAPP_ORGANIZADOR} target="_blank" rel="noopener noreferrer">
+            {onEnviarTorneio && (
               <Button
+                type="button"
                 variant="lime"
                 size="lg"
+                onClick={onEnviarTorneio}
                 className="h-12 rounded-full bg-[#A3E635] px-6 font-bold text-[#0A0A0A] hover:bg-[#84CC16]"
               >
-                <MessageCircle className="h-4 w-4" />
-                Enviar etapa pelo WhatsApp
+                <Plus className="h-4 w-4" />
+                Enviar torneio (30s)
+              </Button>
+            )}
+
+            <a href={WHATSAPP_ORGANIZADOR} target="_blank" rel="noopener noreferrer">
+              <Button
+                variant="outline"
+                size="lg"
+                className="h-12 rounded-full border-white/20 bg-white/5 px-6 font-bold text-[#F8F7F4] hover:bg-white/12 hover:text-[#F8F7F4]"
+              >
+                <MessageCircle className="h-4 w-4 text-[#A3E635]" />
+                Enviar pelo WhatsApp
                 <ArrowUpRight className="h-4 w-4" />
               </Button>
             </a>

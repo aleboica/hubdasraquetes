@@ -421,16 +421,24 @@ export default function SincronizarPage() {
             </p>
           </div>
 
-          {autenticado && (
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/12 bg-[#18181B] px-3 text-xs font-semibold text-[#A1A1AA] hover:text-[#F8F7F4] cursor-pointer"
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/admin/fontes"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#A3E635]/40 bg-[#A3E635]/12 px-3 text-xs font-semibold text-[#A3E635] hover:bg-[#A3E635]/20"
             >
-              <LogOut className="h-3.5 w-3.5" />
-              Sair
-            </button>
-          )}
+              Painel das 21 Fontes
+            </Link>
+            {autenticado && (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/12 bg-[#18181B] px-3 text-xs font-semibold text-[#A1A1AA] hover:text-[#F8F7F4] cursor-pointer"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                Sair
+              </button>
+            )}
+          </div>
         </div>
 
         {!autenticado ? (

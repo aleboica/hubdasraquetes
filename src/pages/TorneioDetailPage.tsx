@@ -11,6 +11,7 @@ import {
   MapPin,
   MessageCircle,
   MousePointerClick,
+  PencilLine,
   Tag,
   Trophy,
 } from 'lucide-react';
@@ -29,7 +30,12 @@ import { cn, sanitizeExternalUrl } from '@/lib/utils';
 import type { Torneio } from '@/types/database';
 import { Navbar } from '@/components/Navbar';
 import { TorneioCard } from '@/components/TorneioCard';
+import { EnvioRapidoTorneioModal } from '@/components/EnvioRapidoTorneioModal';
 import { Button } from '@/components/ui/button';
+import {
+  formatPlatformDisplayBadge,
+  isNonAutoReadableTournament,
+} from '@/services/ingestion';
 
 export default function TorneioDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -40,6 +46,7 @@ export default function TorneioDetailPage() {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [modalCorrecaoAberto, setModalCorrecaoAberto] = useState(false);
 
   const loadData = useCallback(async () => {
     if (!id) return;
@@ -199,7 +206,7 @@ export default function TorneioDetailPage() {
                       {torneio.esporte}
                     </span>
                     <span className="rounded-full border border-[#A3E635]/35 bg-[#A3E635]/12 px-3 py-1 text-xs font-semibold text-[#A3E635]">
-                      via {torneio.plataforma_origem}
+                      Via {formatPlatformDisplayBadge(torneio.plataforma_origem)}
                     </span>
                   </div>
 
@@ -411,6 +418,17 @@ export default function TorneioDetailPage() {
                     </>
                   )}
                 </button>
+
+                {isNonAutoReadableTournament(torneio) && (
+                  <button
+                    type="button"
+                    onClick={() => setModalCorrecaoAberto(true)}
+                    className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-[#A3E635]/35 bg-[#A3E635]/10 px-4 text-xs font-semibold text-[#A3E635] transition-colors hover:bg-[#A3E635]/20 cursor-pointer"
+                  >
+                    <PencilLine className="h-3.5 w-3.5" />
+                    Atualizar informações deste torneio
+                  </button>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-2 rounded-xl border border-white/10 bg-[#0A0A0A]/75 p-3 text-center">
@@ -480,6 +498,13 @@ export default function TorneioDetailPage() {
           )}
         </div>
       </div>
+
+      <EnvioRapidoTorneioModal
+        aberto={modalCorrecaoAberto}
+        onFechar={() => setModalCorrecaoAberto(false)}
+        torneioParaAtualizar={torneio}
+        onSucesso={() => void loadData()}
+      />
     </div>
   );
 }

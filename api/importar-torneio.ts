@@ -1,12 +1,17 @@
 import { timingSafeEqual } from 'node:crypto';
 import {
+  checarDuplicatasPorDedupeKey,
   limparTorneiosAntigos,
+  listarFontesIngestaoStatus,
   listarStatusSync,
   previewTournamentUrl,
+  registrarIngestionLog,
   registrarSyncLog,
   upsertTorneios,
 } from './_sync/db.js';
 import {
+  gerarDedupeKey,
+  mapearSourcePlatform,
   normalizarDataISO,
   normalizarLinhaCsv,
   normalizarUrlSegura,
@@ -15,7 +20,7 @@ import {
   resolverEsporteLinhaCsv,
 } from './_sync/normalizer.js';
 import { executarSincronizacaoCompleta } from './_sync/runner.js';
-import type { TorneioNormalizado } from './_sync/types.js';
+import type { IngestionMethodSync, TorneioNormalizado } from './_sync/types.js';
 
 function tokensIguais(a: string, b: string): boolean {
   const bufA = Buffer.from(a);
@@ -45,6 +50,12 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   try {
+    const url = new URL(request.url);
+    if (url.searchParams.get('view') === 'sources') {
+      const data = await listarFontesIngestaoStatus();
+      return Response.json({ ok: true, ...data }, { status: 200 });
+    }
+
     const status = await listarStatusSync();
     return Response.json({ ok: true, ...status }, { status: 200 });
   } catch (err) {
@@ -79,6 +90,14 @@ export async function POST(request: Request): Promise<Response> {
       return Response.json({ ok: true, preview }, { status: 200 });
     }
 
+    if (action === 'check_dedupe_keys') {
+      const keys = Array.isArray(body.dedupe_keys)
+        ? body.dedupe_keys.map((k) => String(k ?? ''))
+        : [];
+      const existing = await checarDuplicatasPorDedupeKey(keys);
+      return Response.json({ ok: true, existing_dedupe_keys: existing }, { status: 200 });
+    }
+
     if (action === 'upsert_one') {
       const t = (body.torneio ?? {}) as Record<string, unknown>;
       const preparado = prepararTorneioManual(t);
@@ -91,19 +110,166 @@ export async function POST(request: Request): Promise<Response> {
       }
 
       const normalizado = preparado.torneio;
-      const { inseridos, atualizados } = await upsertTorneios([normalizado]);
-      await registrarSyncLog({
-        fonte: `Importação por link (${normalizado.plataforma_origem})`,
-        encontrados: 1,
-        inseridos,
-        atualizados,
-        encerrados: 0,
-        status: 'ok',
-        detalhes: `${normalizado.titulo} (${normalizado.esporte})`,
+      const methodRaw = String(body.ingestion_method ?? 'url_parser');
+      const ingestionMethod: IngestionMethodSync =
+        methodRaw === 'pdf_import' ||
+        methodRaw === 'manual_submit' ||
+        methodRaw === 'admin_batch' ||
+        methodRaw === 'api_feed'
+          ? methodRaw
+          : 'url_parser';
+
+      const sourcePlatform =
+        typeof body.source_platform === 'string' && body.source_platform.trim()
+          ? body.source_platform.trim()
+          : mapearSourcePlatform(normalizado.plataforma_origem, normalizado.link_inscricao);
+
+      const { inseridos, atualizados, duplicados } = await upsertTorneios([normalizado], {
+        ingestionMethod,
+        verificationStatus: 'verified',
+        sourcePlatformOverride: sourcePlatform,
       });
 
+      await Promise.all([
+        registrarSyncLog({
+          fonte: `Importação (${normalizado.plataforma_origem})`,
+          encontrados: 1,
+          inseridos,
+          atualizados,
+          encerrados: 0,
+          status: 'ok',
+          detalhes: `${normalizado.titulo} (${normalizado.esporte})`,
+        }),
+        registrarIngestionLog({
+          source_platform: sourcePlatform,
+          ingestion_method: ingestionMethod,
+          status: 'ok',
+          received_count: 1,
+          inserted_count: inseridos,
+          updated_count: atualizados,
+          skipped_duplicates: duplicados,
+          details: `${normalizado.titulo} (${normalizado.cidade}/${normalizado.estado})`,
+        }),
+      ]);
+
       return Response.json(
-        { ok: true, inseridos, atualizados, torneio: normalizado },
+        { ok: true, inseridos, atualizados, duplicados, torneio: normalizado },
+        { status: 200 }
+      );
+    }
+
+    if (action === 'import_batch_dedupe') {
+      const lista = Array.isArray(body.torneios) ? body.torneios : [];
+      if (lista.length === 0) {
+        return Response.json(
+          { ok: false, error: 'Nenhum torneio enviado para importação em lote.' },
+          { status: 400 }
+        );
+      }
+
+      const methodRaw = String(body.ingestion_method ?? 'pdf_import');
+      const ingestionMethod: IngestionMethodSync =
+        methodRaw === 'admin_batch' ||
+        methodRaw === 'url_parser' ||
+        methodRaw === 'manual_submit' ||
+        methodRaw === 'api_feed'
+          ? methodRaw
+          : 'pdf_import';
+
+      const sourcePlatformOverride =
+        typeof body.source_platform === 'string' && body.source_platform.trim()
+          ? body.source_platform.trim()
+          : undefined;
+
+      const validos: TorneioNormalizado[] = [];
+      const erros: { indice: number; titulo: string; error: string }[] = [];
+      const seenDedupe = new Set<string>();
+      let intraBatchDuplicates = 0;
+
+      for (let i = 0; i < lista.length; i++) {
+        const entry = lista[i];
+        const obj = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
+        const prep = prepararTorneioManual(obj);
+        if (!prep.ok) {
+          erros.push({
+            indice: i,
+            titulo: String(obj.titulo ?? `#${i + 1}`),
+            error: prep.error,
+          });
+          continue;
+        }
+        const dk = gerarDedupeKey({
+          esporte: prep.torneio.esporte,
+          data_inicio: prep.torneio.data_inicio,
+          cidade: prep.torneio.cidade,
+          estado: prep.torneio.estado,
+          titulo: prep.torneio.titulo,
+          local_nome: prep.torneio.local_nome,
+        });
+        if (seenDedupe.has(dk)) {
+          intraBatchDuplicates += 1;
+          continue;
+        }
+        seenDedupe.add(dk);
+        validos.push({ ...prep.torneio, dedupe_key: dk });
+      }
+
+      if (validos.length === 0) {
+        return Response.json(
+          {
+            ok: false,
+            error: erros[0]?.error || 'Nenhum torneio válido para importar.',
+            erros,
+          },
+          { status: 400 }
+        );
+      }
+
+      const removidosAntigos = await limparTorneiosAntigos();
+      const { inseridos, atualizados, duplicados } = await upsertTorneios(validos, {
+        ingestionMethod,
+        verificationStatus: 'verified',
+        sourcePlatformOverride,
+        skipExistingByDedupeKey: true,
+      });
+
+      const totalDuplicados = duplicados + intraBatchDuplicates;
+      const mainPlatform =
+        sourcePlatformOverride ||
+        mapearSourcePlatform(validos[0].plataforma_origem, validos[0].link_inscricao);
+
+      await Promise.all([
+        registrarSyncLog({
+          fonte: `Importação PDF/CSV (${validos[0].plataforma_origem})`,
+          encontrados: lista.length,
+          inseridos,
+          atualizados,
+          encerrados: removidosAntigos,
+          status: 'ok',
+          detalhes: `${inseridos} novos, ${atualizados} atualizados, ${totalDuplicados} duplicatas puladas via dedupe_key.`,
+        }),
+        registrarIngestionLog({
+          source_platform: mainPlatform,
+          ingestion_method: ingestionMethod,
+          status: 'ok',
+          received_count: lista.length,
+          inserted_count: inseridos,
+          updated_count: atualizados,
+          skipped_duplicates: totalDuplicados,
+          details: `Importação em lote: ${inseridos} inseridos, ${totalDuplicados} duplicatas puladas.`,
+        }),
+      ]);
+
+      return Response.json(
+        {
+          ok: true,
+          recebidos: lista.length,
+          inseridos,
+          atualizados,
+          duplicados_pulados: totalDuplicados,
+          ignorados: erros.length,
+          erros,
+        },
         { status: 200 }
       );
     }
@@ -147,16 +313,31 @@ export async function POST(request: Request): Promise<Response> {
       }
 
       const removidosAntigos = await limparTorneiosAntigos();
-      const { inseridos, atualizados } = await upsertTorneios(validos);
-      await registrarSyncLog({
-        fonte: 'LetzPlay (Coletor HTML Local)',
-        encontrados: validos.length,
-        inseridos,
-        atualizados,
-        encerrados: removidosAntigos,
-        status: 'sucesso_ingestao_html_local',
-        detalhes: `${removidosAntigos} antigos deletados; ${validos.length} torneios salvos via /coletor-letzplay (${inseridos} novos, ${atualizados} atualizados${erros.length > 0 ? `, ${erros.length} ignorados` : ''}).`,
+      const { inseridos, atualizados, duplicados } = await upsertTorneios(validos, {
+        ingestionMethod: 'admin_batch',
+        verificationStatus: 'verified',
       });
+      await Promise.all([
+        registrarSyncLog({
+          fonte: 'LetzPlay (Coletor HTML Local)',
+          encontrados: validos.length,
+          inseridos,
+          atualizados,
+          encerrados: removidosAntigos,
+          status: 'sucesso_ingestao_html_local',
+          detalhes: `${removidosAntigos} antigos deletados; ${validos.length} torneios salvos (${inseridos} novos, ${atualizados} atualizados).`,
+        }),
+        registrarIngestionLog({
+          source_platform: 'letzplay',
+          ingestion_method: 'admin_batch',
+          status: 'ok',
+          received_count: validos.length,
+          inserted_count: inseridos,
+          updated_count: atualizados,
+          skipped_duplicates: duplicados,
+          details: 'Coletor HTML LetzPlay',
+        }),
+      ]);
 
       return Response.json(
         {
@@ -164,6 +345,7 @@ export async function POST(request: Request): Promise<Response> {
           encontrados: validos.length,
           inseridos,
           atualizados,
+          duplicados,
           removidos_antigos: removidosAntigos,
           ignorados: erros.length,
           erros,
@@ -213,20 +395,35 @@ export async function POST(request: Request): Promise<Response> {
       }
 
       const removidosAntigos = await limparTorneiosAntigos();
-      const { inseridos, atualizados } = await upsertTorneios(itens);
+      const { inseridos, atualizados, duplicados } = await upsertTorneios(itens, {
+        ingestionMethod: 'admin_batch',
+        verificationStatus: 'verified',
+      });
       const detalheIgnorados =
         ignorados > 0
           ? `; ${ignorados} ignoradas${ignoradosSemEsporte > 0 ? ` (${ignoradosSemEsporte} sem modalidade identificada)` : ' por falta de campos obrigatórios'}`
           : '';
-      await registrarSyncLog({
-        fonte: 'Importação em lote (CSV)',
-        encontrados: itens.length,
-        inseridos,
-        atualizados,
-        encerrados: removidosAntigos,
-        status: ignorados > 0 ? 'parcial' : 'ok',
-        detalhes: `${removidosAntigos} antigos deletados; ${itens.length} linhas válidas processadas${detalheIgnorados}.`,
-      });
+      await Promise.all([
+        registrarSyncLog({
+          fonte: 'Importação em lote (CSV)',
+          encontrados: itens.length,
+          inseridos,
+          atualizados,
+          encerrados: removidosAntigos,
+          status: ignorados > 0 ? 'parcial' : 'ok',
+          detalhes: `${removidosAntigos} antigos deletados; ${itens.length} linhas válidas processadas${detalheIgnorados}.`,
+        }),
+        registrarIngestionLog({
+          source_platform: 'manual_form',
+          ingestion_method: 'admin_batch',
+          status: ignorados > 0 ? 'partial' : 'ok',
+          received_count: rows.length,
+          inserted_count: inseridos,
+          updated_count: atualizados,
+          skipped_duplicates: duplicados,
+          details: `CSV em lote: ${inseridos} inseridos, ${atualizados} atualizados.`,
+        }),
+      ]);
 
       return Response.json(
         {
@@ -234,6 +431,7 @@ export async function POST(request: Request): Promise<Response> {
           encontrados: itens.length,
           inseridos,
           atualizados,
+          duplicados,
           ignorados,
           ignorados_sem_esporte: ignoradosSemEsporte,
         },

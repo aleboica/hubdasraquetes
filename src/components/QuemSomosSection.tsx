@@ -3,9 +3,10 @@ import { cn } from '@/lib/utils';
 
 interface QuemSomosSectionProps {
   isDark?: boolean;
+  onEnviarTorneio?: () => void;
 }
 
-export function QuemSomosSection({ isDark = false }: QuemSomosSectionProps) {
+export function QuemSomosSection({ isDark = false, onEnviarTorneio }: QuemSomosSectionProps) {
   return (
     <section
       id="quem-somos"
@@ -60,14 +61,26 @@ export function QuemSomosSection({ isDark = false }: QuemSomosSectionProps) {
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
-              <a
-                href="#organizadores"
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#111111] px-5 py-2.5 text-sm font-bold text-[#A3E635] transition-colors hover:bg-zinc-800"
-              >
-                <Send className="h-4 w-4" />
-                Enviar ou corrigir um torneio
-                <ArrowRight className="h-4 w-4" />
-              </a>
+              {onEnviarTorneio ? (
+                <button
+                  type="button"
+                  onClick={onEnviarTorneio}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#111111] px-5 py-2.5 text-sm font-bold text-[#A3E635] transition-colors hover:bg-zinc-800 cursor-pointer"
+                >
+                  <Send className="h-4 w-4" />
+                  Enviar ou corrigir um torneio
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              ) : (
+                <a
+                  href="#organizadores"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#111111] px-5 py-2.5 text-sm font-bold text-[#A3E635] transition-colors hover:bg-zinc-800"
+                >
+                  <Send className="h-4 w-4" />
+                  Enviar ou corrigir um torneio
+                  <ArrowRight className="h-4 w-4" />
+                </a>
+              )}
             </div>
           </div>
 
