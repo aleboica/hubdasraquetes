@@ -32,11 +32,7 @@ export async function coletarTorneiosCbbtSpbt(): Promise<{
       signal: controller.signal,
     });
     if (!res.ok) {
-      return {
-        itens: [],
-        permitirZero: true,
-        detalhes: `CBBT retornou HTTP ${res.status}.`,
-      };
+      throw new Error(`CBBT retornou HTTP ${res.status} no calendário público.`);
     }
 
     const html = await res.text();
@@ -122,11 +118,7 @@ export async function coletarTorneiosCbbtSpbt(): Promise<{
       detalhes: `${linhas.length} linhas do calendário CBBT analisadas; ${itens.length} etapas D+1 extraídas (deduplicadas via dedupe_key).`,
     };
   } catch (err) {
-    return {
-      itens: [],
-      permitirZero: true,
-      detalhes: err instanceof Error ? err.message : 'Falha ao consultar CBBT.',
-    };
+    throw err instanceof Error ? err : new Error('Falha ao consultar CBBT.');
   } finally {
     clearTimeout(timer);
   }

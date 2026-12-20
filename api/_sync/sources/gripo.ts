@@ -18,6 +18,10 @@ const HEADERS = {
   'Content-Type': 'application/json',
   'Accept-Language': 'pt-BR',
   Accept: 'application/json',
+  // Sem Origin/Referer do site público o Cloudflare responde 403
+  // (verificado em 20/12/2026: com os headers, 200; sem, 403).
+  Origin: 'https://gripo.app',
+  Referer: 'https://gripo.app/',
   'User-Agent':
     'Mozilla/5.0 (compatible; HubDasRaquetesBot/1.0; +https://github.com/aleboica/hubdasraquetes)',
 };
@@ -114,6 +118,7 @@ export async function coletarTorneiosGripo(): Promise<{
 
   const itens: TorneioNormalizado[] = [];
   let descartados = 0;
+  let detalheBloqueado = false;
 
   for (const s of candidatos) {
     const esporte = s.type ? ESPORTES[s.type] : undefined;
@@ -146,7 +151,7 @@ export async function coletarTorneiosGripo(): Promise<{
     // Detalhe público: clube e categorias reais (nunca inventar).
     let clube = '';
     let categorias: string[] = [];
-    try {
+    if (!detalheBloqueado) try {
       const det = await postJson<GripoDetalhe>(`/stage/${s.id}`, {
         id: s.id,
         tenant_id: s.tenant_id,
@@ -159,8 +164,10 @@ export async function coletarTorneiosGripo(): Promise<{
         .filter(Boolean)
         .slice(0, 24);
       await sleep(400);
-    } catch {
-      // Sem detalhe, entra só com os campos da listagem.
+    } catch (err) {
+      // Bloqueio no detalhe: para de pedir detalhe (sem insistir) e segue
+      // só com a listagem; o bloqueio aparece no relatório, nunca silencioso.
+      if (err instanceof Error && /HTTP (403|429)/.test(err.message)) detalheBloqueado = true;
     }
 
     const slug = s.name_slug || 'torneio';
@@ -196,6 +203,6 @@ export async function coletarTorneiosGripo(): Promise<{
   return {
     itens,
     permitirZero: itens.length === 0 && total === 0,
-    detalhes: `${total} torneios com inscrição aberta na listagem pública; ${itens.length} futuros abertos importados, ${descartados} descartados (já começou, interno/filiação, prazo vencido/incoerente ou sem cidade/UF).`,
+    detalhes: `${total} torneios com inscrição aberta na listagem pública; ${itens.length} futuros abertos importados, ${descartados} descartados (já começou, interno/filiação, prazo vencido/incoerente ou sem cidade/UF).${detalheBloqueado ? ' ALERTA PARCIAL: detalhe público bloqueado (403/429) no meio da rodada; coleta de detalhe interrompida sem insistir, itens entraram só com dados da listagem.' : ''}`,
   };
 }

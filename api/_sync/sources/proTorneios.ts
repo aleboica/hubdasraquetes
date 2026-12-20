@@ -43,11 +43,7 @@ export async function coletarTorneiosProTorneios(maxEventos = 16): Promise<{
   const minDateD1 = getMinActiveDateISO();
   const homeHtml = await fetchHtml('https://protorneios.com.br/', 9000);
   if (!homeHtml) {
-    return {
-      itens: [],
-      permitirZero: true,
-      detalhes: 'Não foi possível acessar protorneios.com.br no momento.',
-    };
+    throw new Error('Pró Torneios: página inicial pública inacessível nesta rodada.');
   }
 
   const rawLinks = Array.from(

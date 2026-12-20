@@ -57,11 +57,9 @@ export async function coletarTorneiosRankedIn(): Promise<{
     });
 
     if (!res.ok) {
-      return {
-        itens: [],
-        permitirZero: true,
-        detalhes: `RankedIn retornou HTTP ${res.status} na listagem pública.`,
-      };
+      // Endpoint fora do ar (404 em 20/12/2026) é defeito, não zero genuíno:
+      // lança para o runner registrar erro/alerta, nunca ok silencioso.
+      throw new Error(`RankedIn retornou HTTP ${res.status} na listagem pública; verificar endpoint.`);
     }
 
     const data = (await res.json()) as { Payload?: RankedInTournament[]; Items?: RankedInTournament[] } | RankedInTournament[];
@@ -136,11 +134,7 @@ export async function coletarTorneiosRankedIn(): Promise<{
       detalhes: `${lista.length} eventos públicos analisados na RankedIn; ${itens.length} torneios D+1 no Brasil extraídos.`,
     };
   } catch (err) {
-    return {
-      itens: [],
-      permitirZero: true,
-      detalhes: err instanceof Error ? err.message : 'Falha ao consultar RankedIn.',
-    };
+    throw err instanceof Error ? err : new Error('Falha ao consultar RankedIn.');
   } finally {
     clearTimeout(timer);
   }

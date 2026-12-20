@@ -7,6 +7,9 @@ import {
 import { getMinActiveDateISO } from './normalizer.js';
 import { coletarTorneiosCbbtSpbt } from './sources/cbbtSpbt.js';
 import { coletarTorneiosCobrapa } from './sources/cobrapa.js';
+import { coletarTorneiosGripo } from './sources/gripo.js';
+import { coletarTorneiosPlaytomic, coletarTorneiosSportScore } from './sources/monitores.js';
+import { coletarTorneiosPlacar } from './sources/placar.js';
 import { coletarTorneiosCsvFeeds } from './sources/csvFeed.js';
 import { coletarTorneiosItfBeachTennis } from './sources/itfBeachTennis.js';
 import { coletarTorneiosLetzPlayAuto, HUBS_CONHECIDOS_LETZPLAY } from './sources/letzPlayAuto.js';
@@ -115,6 +118,27 @@ export async function executarSincronizacaoCompleta(
       slug: 'pro_torneios',
       naoInventarModalidades: true,
       executar: () => coletarTorneiosProTorneios(16),
+    },
+    {
+      nome: 'Gripo (listagem pública)',
+      slug: 'gripo',
+      executar: () => coletarTorneiosGripo(),
+    },
+    {
+      nome: 'Placar.app (páginas públicas)',
+      slug: 'placar_app',
+      naoInventarModalidades: true,
+      executar: () => coletarTorneiosPlacar(),
+    },
+    {
+      nome: 'Playtomic (monitor Brasil)',
+      slug: 'playtomic',
+      executar: () => coletarTorneiosPlaytomic(),
+    },
+    {
+      nome: 'SportScore (monitor)',
+      slug: 'sportscore',
+      executar: () => coletarTorneiosSportScore(),
     },
   ];
 
