@@ -13,6 +13,9 @@ import { coletarTorneiosLetzPlayAuto } from './sources/letzPlayAuto.js';
 import { coletarTorneiosFip, coletarTorneiosItfWorldTennis, coletarTorneiosTournify } from './sources/internacionais.js';
 import { coletarTorneiosOTicketPlay } from './sources/oticketPlay.js';
 import { coletarTorneiosPickleballIntegrado } from './sources/pickleballIntegrado.js';
+import { coletarTorneiosGripo } from './sources/gripo.js';
+import { coletarTorneiosPlaytomic, coletarTorneiosSportScore } from './sources/monitores.js';
+import { coletarTorneiosPlacar } from './sources/placar.js';
 import { coletarTorneiosProTorneios } from './sources/proTorneios.js';
 import { coletarTorneiosRankedIn } from './sources/rankedIn.js';
 import { coletarTorneiosRankingBt } from './sources/rankingBt.js';
@@ -110,6 +113,26 @@ export async function executarSincronizacaoCompleta(
       nome: 'Pró Torneios (páginas públicas)',
       slug: 'pro_torneios',
       executar: () => coletarTorneiosProTorneios(16),
+    },
+    {
+      nome: 'Gripo (listagem pública)',
+      slug: 'gripo',
+      executar: () => coletarTorneiosGripo(),
+    },
+    {
+      nome: 'Placar.app (páginas públicas)',
+      slug: 'placar_app',
+      executar: () => coletarTorneiosPlacar(),
+    },
+    {
+      nome: 'Playtomic (monitor clubes BR)',
+      slug: 'playtomic',
+      executar: () => coletarTorneiosPlaytomic(),
+    },
+    {
+      nome: 'SportScore (monitor)',
+      slug: 'sportscore',
+      executar: () => coletarTorneiosSportScore(),
     },
   ];
 
