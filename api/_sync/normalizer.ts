@@ -440,6 +440,50 @@ export function temDataInicioReal(dataInicio: string | null | undefined): boolea
 }
 
 /**
+ * Localização e data são vitais (regra da usuária, 2026-12-20): torneio só
+ * entra no Hub com cidade real + UF válida + data de início. Sem categoria,
+ * formato ou prazo tudo bem. Cidade genérica ('A confirmar', 'Brasil',
+ * 'Online' etc.) não é localização — é ausência dela.
+ */
+const CIDADES_GENERICAS_EXTRA = new Set([
+  '',
+  'a confirmar',
+  'brasil',
+  'online',
+  'remoto',
+  'virtual',
+  'nacional',
+  'a definir',
+  'definir',
+  'tbd',
+  '-',
+  'hub',
+]);
+
+export function cidadeRealValida(raw: string | null | undefined): boolean {
+  if (!raw) return false;
+  const norm = normalizarTextoComparacao(raw).trim();
+  if (CIDADES_GENERICAS.has(norm) || CIDADES_GENERICAS_EXTRA.has(norm)) return false;
+  if (/^hub\b/.test(norm)) return false; // slug interno tipo "Hub jasports"
+  if (norm.length < 2) return false;
+  return true;
+}
+
+export function temLocalizacaoEData(t: {
+  cidade?: string | null;
+  estado?: string | null;
+  data_inicio?: string | null;
+}): boolean {
+  if (!cidadeRealValida(t.cidade)) return false;
+  if (!normalizarUFEstrita(t.estado)) return false;
+  const data = normalizarDataISO(t.data_inicio);
+  if (!data) return false;
+  const [y, m, d] = data.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+/**
  * Busca aprofundada de cidade/UF num texto confiável da fonte (endereço,
  * descrição, página de detalhe): só aceita padrão explícito
  * "Cidade - UF", "Cidade/UF" ou "Cidade, UF" (com ou sem ", Brasil").
@@ -461,6 +505,29 @@ export function extrairCidadeUfTexto(
     const cidade = m[1].trim().replace(/^(?:em|no|na|de)\s+/i, '').trim();
     const estado = normalizarUFEstrita(m[2]);
     if (estado && temLocalizacaoReal(cidade, estado)) return { cidade, estado };
+  }
+  return null;
+}
+
+/**
+ * Procura "Cidade - UF", "Cidade/UF" ou "Cidade, UF" num texto livre
+ * (título, descrição, endereço, slug já decodificado). Só retorna com UF
+ * válida e cidade plausível; nunca inventa.
+ */
+export function extrairCidadeUfDeTexto(
+  texto: string | null | undefined
+): { cidade: string; estado: string } | null {
+  if (!texto) return null;
+  const limpo = stripHtml(texto).replace(/\s+/g, ' ');
+  const re =
+    /([A-ZÀ-Ú][A-Za-zÀ-ú'.]+(?:\s+(?:de|do|da|dos|das|e)\s+[A-ZÀ-Ú][A-Za-zÀ-ú'.]+|\s+[A-ZÀ-Ú][A-Za-zÀ-ú'.]+){0,3})\s*[-–\/,]\s*([A-Z]{2})\b/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(limpo)) !== null) {
+    const uf = normalizarUFEstrita(m[2]);
+    const cidade = m[1].trim().replace(/^(em|no|na|de)\s+/i, '');
+    if (uf && cidadeRealValida(cidade) && cidade.length <= 60) {
+      return { cidade, estado: uf };
+    }
   }
   return null;
 }

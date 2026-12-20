@@ -24,14 +24,9 @@ import {
   temLocalizacaoReal,
   normalizarUrlSegura,
   stripHtml,
+  temLocalizacaoEData,
 } from './normalizer.js';
 import { parseSymplaEventHtml } from './sources/sympla.js';
-import {
-  auditarPublicados,
-  planejarLimpeza,
-  type AuditoriaPublicados,
-  type RegistroLimpeza,
-} from './limpezaFontes.js';
 
 export function getSql() {
   const databaseUrl = process.env.DATABASE_URL;
@@ -50,6 +45,11 @@ export interface UpsertOptions {
   statusNovo?: StatusTorneioSync;
   /** Não preencher modalidades padrão quando a origem não informou. */
   naoInventarModalidades?: boolean;
+  /**
+   * Localização e data são vitais: por padrão item sem cidade real/UF/data
+   * não entra. Só desligar para rascunho manual em conferência.
+   */
+  permitirSemLocalizacao?: boolean;
 }
 
 export async function upsertTorneios(
@@ -60,9 +60,16 @@ export async function upsertTorneios(
   atualizados: number;
   duplicados: number;
   descartadosSemLocalOuData: number;
+  descartadosSemLocalizacao: number;
 }> {
   if (itens.length === 0)
-    return { inseridos: 0, atualizados: 0, duplicados: 0, descartadosSemLocalOuData: 0 };
+    return {
+      inseridos: 0,
+      atualizados: 0,
+      duplicados: 0,
+      descartadosSemLocalOuData: 0,
+      descartadosSemLocalizacao: 0,
+    };
   const sql = getSql();
 
   let inseridos = 0;
@@ -78,8 +85,16 @@ export async function upsertTorneios(
     }
     // Gatekeeper localização/data (regra da usuária): nenhum torneio publica
     // sem cidade/UF reais e data de início válida. Cidade genérica
-    // ("Brasil", "A confirmar") ou UF inventada não passa; categoria pode faltar.
-    if (!temDataInicioReal(rawItem.data_inicio) || !temLocalizacaoReal(rawItem.cidade, rawItem.estado)) {
+    // ("Brasil", "A confirmar", nome do estado, slug interno) ou UF inválida
+    // não passa; categoria pode faltar. Rascunho manual em conferência é a
+    // única exceção.
+    if (
+      !options.permitirSemLocalizacao &&
+      options.statusNovo !== 'rascunho' &&
+      (!temDataInicioReal(rawItem.data_inicio) ||
+        !temLocalizacaoReal(rawItem.cidade, rawItem.estado) ||
+        !temLocalizacaoEData(rawItem))
+    ) {
       descartadosSemLocalOuData += 1;
       continue;
     }
@@ -142,6 +157,8 @@ export async function upsertTorneios(
           prazo_inscricao = COALESCE(${t.prazo_inscricao}::date, prazo_inscricao),
           cidade = CASE WHEN NULLIF(BTRIM(${t.cidade}), '') IS NOT NULL AND LOWER(BTRIM(${t.cidade})) NOT IN ('a confirmar', 'brasil', 'brazil', 'a definir') THEN ${t.cidade} ELSE cidade END,
           estado = CASE WHEN NULLIF(BTRIM(${t.estado}), '') IS NOT NULL AND ${t.estado} <> 'BR' THEN ${t.estado} ELSE estado END,
+          local_nome = CASE WHEN NULLIF(BTRIM(${t.local_nome}), '') IS NOT NULL AND (local_nome IS NULL OR BTRIM(local_nome) = '' OR cidade IN ('A confirmar', 'Brasil')) THEN ${t.local_nome} ELSE local_nome END,
+          endereco = COALESCE(endereco, ${t.endereco}),
           valor_inscricao = COALESCE(${t.valor_inscricao}, valor_inscricao),
           premiacao = COALESCE(${t.premiacao}, premiacao),
           descricao = COALESCE(${t.descricao}, descricao),
@@ -219,9 +236,9 @@ export async function upsertTorneios(
         data_inicio = EXCLUDED.data_inicio,
         data_fim = EXCLUDED.data_fim,
         prazo_inscricao = COALESCE(EXCLUDED.prazo_inscricao, torneios.prazo_inscricao),
-        cidade = CASE WHEN LOWER(BTRIM(EXCLUDED.cidade)) NOT IN ('a confirmar', 'brasil', 'brazil', 'a definir') THEN EXCLUDED.cidade ELSE torneios.cidade END,
+        cidade = CASE WHEN LOWER(BTRIM(EXCLUDED.cidade)) NOT IN ('a confirmar', 'brasil', 'brazil', 'a definir', '') THEN EXCLUDED.cidade ELSE torneios.cidade END,
         estado = CASE WHEN EXCLUDED.estado <> 'BR' THEN EXCLUDED.estado ELSE torneios.estado END,
-        local_nome = CASE WHEN LOWER(BTRIM(EXCLUDED.cidade)) NOT IN ('a confirmar', 'brasil', 'brazil', 'a definir') THEN EXCLUDED.local_nome ELSE torneios.local_nome END,
+        local_nome = CASE WHEN LOWER(BTRIM(EXCLUDED.cidade)) NOT IN ('a confirmar', 'brasil', 'brazil', 'a definir', '') AND NULLIF(BTRIM(EXCLUDED.local_nome), '') IS NOT NULL THEN EXCLUDED.local_nome ELSE torneios.local_nome END,
         endereco = COALESCE(EXCLUDED.endereco, torneios.endereco),
         categorias = CASE WHEN COALESCE(array_length(EXCLUDED.categorias, 1), 0) > 0 THEN EXCLUDED.categorias ELSE torneios.categorias END,
         modalidades = CASE WHEN COALESCE(array_length(EXCLUDED.modalidades, 1), 0) > 0 THEN EXCLUDED.modalidades ELSE torneios.modalidades END,
@@ -247,7 +264,13 @@ export async function upsertTorneios(
     else atualizados += 1;
   }
 
-  return { inseridos, atualizados, duplicados, descartadosSemLocalOuData };
+  return {
+    inseridos,
+    atualizados,
+    duplicados,
+    descartadosSemLocalOuData,
+    descartadosSemLocalizacao: descartadosSemLocalOuData,
+  };
 }
 
 export async function registrarIngestionLog(entry: {
@@ -431,66 +454,43 @@ export async function limparTorneiosAntigos(): Promise<number> {
   }
 }
 
+/**
+ * Localização e data são vitais: registro publicado sem cidade real ou sem
+ * UF válida sai do site (volta a rascunho, recuperável). Roda depois da
+ * sincronização, quando os coletores já reextraíram a localização da fonte
+ * e corrigiram o que era corrigível. LetzPlay fica fora (restauração
+ * separada) e envio de organizador em conferência não é tocado.
+ */
+export async function despublicarSemLocalizacao(): Promise<number> {
+  const sql = getSql();
+  const rows = await sql`
+    UPDATE torneios
+    SET status = 'rascunho'
+    WHERE status = 'publicado'
+      AND COALESCE(source_platform, '') <> 'letzplay'
+      AND COALESCE(plataforma_origem, '') NOT ILIKE '%letzplay%'
+      AND COALESCE(ingestion_method, '') <> 'manual_submit'
+      AND (
+        cidade IS NULL
+        OR BTRIM(cidade) = ''
+        OR LOWER(BTRIM(cidade)) IN ('a confirmar', 'brasil', 'online', 'remoto', 'virtual', 'nacional', 'a definir')
+        OR LOWER(BTRIM(cidade)) LIKE 'hub %'
+        OR estado IS NULL
+        OR BTRIM(estado) = ''
+        OR UPPER(BTRIM(estado)) = 'BR'
+        OR UPPER(BTRIM(estado)) NOT IN (
+          'AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG',
+          'PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'
+        )
+        OR data_inicio IS NULL
+      )
+    RETURNING id
+  `;
+  return rows.length;
+}
+
 export async function encerrarTorneiosPassados(): Promise<number> {
   return limparTorneiosAntigos();
-}
-
-export interface ResultadoLimpezaLocalizacao {
-  auditoriaAntes: AuditoriaPublicados;
-  auditoriaDepois: AuditoriaPublicados;
-  afetados: number;
-  despublicados: number;
-  porFonte: Record<string, number>;
-}
-
-/**
- * Limpeza de registros antigos com dado inventado / sem localização real,
- * rodada no servidor a cada sync geral (sem depender de token manual).
- * Exceto LetzPlay (frente separada). Nada é apagado: campo inventado é
- * zerado; sem localização real despublica para conferência.
- */
-export async function limparRegistrosInventados(): Promise<ResultadoLimpezaLocalizacao> {
-  const sql = getSql();
-  const rows = (await sql`
-    SELECT id, titulo, data_inicio::text AS data_inicio,
-           prazo_inscricao::text AS prazo_inscricao, cidade, estado, local_nome,
-           categorias, modalidades, descricao, plataforma_origem, source_platform,
-           status, link_inscricao
-    FROM torneios
-    WHERE data_inicio >= ((now() AT TIME ZONE 'America/Sao_Paulo')::date + 1)
-    ORDER BY data_inicio ASC
-  `) as unknown as RegistroLimpeza[];
-
-  const publicados = rows.filter((r) => r.status === 'publicado');
-  const auditoriaAntes = auditarPublicados(publicados);
-  const planos = rows
-    .map((r) => planejarLimpeza(r))
-    .filter((p): p is NonNullable<typeof p> => p !== null);
-
-  const porFonte: Record<string, number> = {};
-  for (const p of planos) {
-    porFonte[p.fonte] = (porFonte[p.fonte] ?? 0) + 1;
-    await sql`
-      UPDATE torneios SET
-        prazo_inscricao = CASE WHEN ${p.limparPrazo} THEN NULL ELSE prazo_inscricao END,
-        categorias = CASE WHEN ${p.limparCategorias} THEN ARRAY[]::text[] ELSE categorias END,
-        modalidades = CASE WHEN ${p.limparModalidades} THEN ARRAY[]::text[] ELSE modalidades END,
-        local_nome = CASE WHEN ${p.limparLocal} THEN '' ELSE local_nome END,
-        descricao = CASE WHEN ${p.limparDescricao} THEN NULL ELSE descricao END,
-        status = CASE WHEN ${p.despublicar} THEN 'rascunho' ELSE status END,
-        verification_status = CASE WHEN ${p.despublicar} THEN 'pending_review' ELSE verification_status END
-      WHERE id = ${p.id}
-    `;
-  }
-
-  const despublicadosIds = new Set(planos.filter((p) => p.despublicar).map((p) => p.id));
-  return {
-    auditoriaAntes,
-    auditoriaDepois: auditarPublicados(publicados.filter((r) => !despublicadosIds.has(r.id))),
-    afetados: planos.length,
-    despublicados: despublicadosIds.size,
-    porFonte,
-  };
 }
 
 export async function registrarSyncLog(summary: SyncSourceSummary): Promise<void> {

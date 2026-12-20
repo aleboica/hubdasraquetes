@@ -1,5 +1,5 @@
 import {
-  limparRegistrosInventados,
+  despublicarSemLocalizacao,
   limparTorneiosAntigos,
   registrarIngestionLog,
   registrarSyncLog,
@@ -176,13 +176,18 @@ export async function executarSincronizacaoCompleta(
     const f = fontesParaRodar[idx];
     try {
       const resultado = await f.executar();
-      const { inseridos, atualizados, duplicados } = await upsertTorneios(resultado.itens, {
-        ingestionMethod: 'api_feed',
-        verificationStatus: 'verified',
-        sourcePlatformOverride: f.slug,
-        naoInventarModalidades: f.naoInventarModalidades,
-      });
+      const { inseridos, atualizados, duplicados, descartadosSemLocalizacao } =
+        await upsertTorneios(resultado.itens, {
+          ingestionMethod: 'api_feed',
+          verificationStatus: 'verified',
+          sourcePlatformOverride: f.slug,
+          naoInventarModalidades: f.naoInventarModalidades,
+        });
       totalDuplicados += duplicados;
+      const notaLocalizacao =
+        descartadosSemLocalizacao > 0
+          ? ` ${descartadosSemLocalizacao} descartado(s) sem localização/data (vitais).`
+          : '';
 
       const summary: SyncSourceSummary = {
         fonte: f.nome,
@@ -192,9 +197,9 @@ export async function executarSincronizacaoCompleta(
         encerrados: 0,
         status: resultado.itens.length === 0 && !resultado.permitirZero ? 'parcial' : 'ok',
         detalhes:
-          resultado.itens.length === 0 && !resultado.permitirZero
+          (resultado.itens.length === 0 && !resultado.permitirZero
             ? `ALERTA: fonte retornou 0 torneios — verificar se o portal mudou ou bloqueou a leitura. ${resultado.detalhes}`
-            : resultado.detalhes,
+            : resultado.detalhes) + notaLocalizacao,
       };
       await Promise.all([
         registrarSyncLog(summary),
@@ -240,29 +245,22 @@ export async function executarSincronizacaoCompleta(
 
   // 2. Rotina obrigatória de limpeza automática D+1 (remove torneios com data_inicio < hoje + 1 em America/Sao_Paulo)
   const encerrados = await limparTorneiosAntigos();
-  if (fontes[0]) {
-    fontes[0].encerrados = encerrados;
-  }
 
-  // 2b. Limpeza localização/data: despublica sem localização real e zera
-  // prazo/categoria/modalidade inventados (todas as fontes exceto LetzPlay).
-  let limpezaLocalizacao: SyncRunReport['limpeza_localizacao'] = null;
+  // 2b. Localização e data são vitais: publicado sem cidade real/UF sai do
+  // site (rascunho). Depois da coleta, para a reextração corrigir antes.
+  // Na rodada só-LetzPlay não roda (frente separada).
   if (opcoes.somente !== 'letzplay') {
     try {
-      const limpeza = await limparRegistrosInventados();
-      limpezaLocalizacao = {
-        publicados_antes: limpeza.auditoriaAntes.publicadosVigentes,
-        sem_localizacao_antes: limpeza.auditoriaAntes.semLocalizacao,
-        publicados_depois: limpeza.auditoriaDepois.publicadosVigentes,
-        sem_localizacao_depois: limpeza.auditoriaDepois.semLocalizacao,
-        afetados: limpeza.afetados,
-        despublicados: limpeza.despublicados,
-        por_fonte: limpeza.porFonte,
-        sem_localizacao_por_fonte_depois: limpeza.auditoriaDepois.semLocalizacaoPorFonte,
-      };
+      const semLocalizacao = await despublicarSemLocalizacao();
+      if (semLocalizacao > 0 && fontes[0]) {
+        fontes[0].detalhes += ` ${semLocalizacao} torneio(s) sem localização real saíram do site (rascunho).`;
+      }
     } catch (err) {
-      console.error('[Hub das Raquetes] Limpeza localização/data falhou:', err);
+      console.warn('[Hub das Raquetes] despublicarSemLocalizacao falhou:', err);
     }
+  }
+  if (fontes[0]) {
+    fontes[0].encerrados = encerrados;
   }
 
   const totalEncontrados = fontes.reduce((acc, f) => acc + f.encontrados, 0);
@@ -278,11 +276,7 @@ export async function executarSincronizacaoCompleta(
     inserted_count: totalInseridos,
     updated_count: totalAtualizados,
     skipped_duplicates: totalDuplicados,
-    details:
-      `Sync matinal D+1 (>= ${minDateD1} BRT): +${totalInseridos} novos, ~${totalAtualizados} atualizados, =${totalDuplicados} duplicatas ignoradas, -${encerrados} expirados removidos.` +
-      (limpezaLocalizacao
-        ? ` Limpeza localização/data: publicados ${limpezaLocalizacao.publicados_antes}->${limpezaLocalizacao.publicados_depois}, sem localização ${limpezaLocalizacao.sem_localizacao_antes}->${limpezaLocalizacao.sem_localizacao_depois}, ${limpezaLocalizacao.afetados} registros limpos, ${limpezaLocalizacao.despublicados} despublicados.`
-        : ''),
+    details: `Sync matinal D+1 (>= ${minDateD1} BRT): +${totalInseridos} novos, ~${totalAtualizados} atualizados, =${totalDuplicados} duplicatas ignoradas, -${encerrados} expirados removidos.`,
   });
 
   return {
@@ -295,6 +289,5 @@ export async function executarSincronizacaoCompleta(
     total_inseridos: totalInseridos,
     total_atualizados: totalAtualizados,
     total_duplicados_ignorados: totalDuplicados,
-    limpeza_localizacao: limpezaLocalizacao,
   };
 }

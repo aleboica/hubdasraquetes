@@ -93,7 +93,8 @@ describe('Etapa 1 — Importação CSV (normalizarLinhaCsv)', () => {
     assert.ok(item);
     assert.equal(item.esporte, 'Tênis');
     assert.equal(item.plataforma_origem, 'LetzPlay');
-    assert.deepEqual(item.modalidades, ['Simples', 'Dupla Masculina', 'Dupla Feminina']);
+    // Sem modalidade escrita na linha, nada é inventado (categoria pode faltar).
+    assert.deepEqual(item.modalidades, []);
   });
 
   it('salva torneios LetzPlay de Pickleball e Beach Tennis quando informados', () => {
@@ -101,6 +102,8 @@ describe('Etapa 1 — Importação CSV (normalizarLinhaCsv)', () => {
       titulo: 'Copa Arena Campinas',
       esporte: 'Pickleball',
       data_inicio: '2027-04-05',
+      cidade: 'Campinas',
+      estado: 'SP',
       link_inscricao: 'https://letzplay.me/campinas/tourneys/99002',
     });
     assert.ok(pickle);
@@ -111,6 +114,8 @@ describe('Etapa 1 — Importação CSV (normalizarLinhaCsv)', () => {
       titulo: 'Etapa Litoral',
       esporte: 'Beach Tennis',
       data_inicio: '2027-04-12',
+      cidade: 'Santos',
+      estado: 'SP',
       link_inscricao: 'https://letzplay.me/litoral/tourneys/99003',
     });
     assert.ok(bt);
@@ -143,6 +148,8 @@ describe('Etapa 1 — Importação CSV (normalizarLinhaCsv)', () => {
       titulo: 'Copa Outono',
       esporte: 'Padel',
       data_inicio: '2027-05-15',
+      cidade: 'Curitiba',
+      estado: 'PR',
       link_inscricao: 'https://oticketplay.com.br/events/copa-outono-padel',
     });
     assert.ok(padel);
@@ -153,6 +160,8 @@ describe('Etapa 1 — Importação CSV (normalizarLinhaCsv)', () => {
       titulo: 'Aberto de Tênis de Campinas',
       esporte: '',
       data_inicio: '2027-05-20',
+      cidade: 'Campinas',
+      estado: 'SP',
       link_inscricao: 'https://www.sympla.com.br/evento/aberto-de-tenis-campinas/123456',
     });
     assert.ok(symplaTenis);
