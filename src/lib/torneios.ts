@@ -252,10 +252,33 @@ export function matchesPeriodo(
   return true;
 }
 
+const NOMES_FONTE_RE =
+  /letzplay|oticket|sympla|torneioj[aá]|t[eê]nis integrado|pickleball integrado|ranking bt|cobrapa|tournify|rankedin|gripo|boraproplay|ticket sports|sportscore|playtomic|\bITF\b|\bFIP\b|\bCBP\b|\bCBT\b/i;
+
+/**
+ * Descrição pública sem marca de origem nem jargão de coleta:
+ * frases que citam o site de onde o torneio veio (ou como foi
+ * importado) saem da exibição; o restante fica.
+ */
+export function limparDescricaoPublica(descricao: string | null | undefined): string | null {
+  if (!descricao) return null;
+  const frases = descricao
+    .split(/(?<=[.!?])\s+/)
+    .map((f) => f.trim())
+    .filter(
+      (f) =>
+        f &&
+        !NOMES_FONTE_RE.test(f) &&
+        !/importad|html local|sincroniz|listado n|publicad[oa] n|calend[aá]rio p[uú]blico|plataforma/i.test(f)
+    );
+  const limpa = frases.join(' ').trim();
+  return limpa || null;
+}
+
 export function buildWhatsAppMessage(
   torneio: Pick<
     Torneio,
-    'id' | 'titulo' | 'esporte' | 'data_inicio' | 'data_fim' | 'local_nome' | 'cidade' | 'estado' | 'categorias' | 'plataforma_origem' | 'link_inscricao'
+    'id' | 'titulo' | 'esporte' | 'data_inicio' | 'data_fim' | 'local_nome' | 'cidade' | 'estado' | 'categorias' | 'link_inscricao'
   >,
   originUrl?: string
 ): string {
@@ -276,7 +299,7 @@ export function buildWhatsAppMessage(
     `📅 Data: ${datas}`,
     `📍 Local: ${torneio.local_nome} — ${torneio.cidade}/${torneio.estado}`,
     `🎯 Categorias: ${categoriasTxt}`,
-    `🎟️ Inscrição (${torneio.plataforma_origem}): ${safeInscricao || 'Ver no HUB das Raquetes'}`,
+    `🎟️ Inscrição: ${safeInscricao || 'Ver no HUB das Raquetes'}`,
   ];
 
   if (pageLink) {
@@ -289,7 +312,7 @@ export function buildWhatsAppMessage(
 export function buildWhatsAppShareUrl(
   torneio: Pick<
     Torneio,
-    'id' | 'titulo' | 'esporte' | 'data_inicio' | 'data_fim' | 'local_nome' | 'cidade' | 'estado' | 'categorias' | 'plataforma_origem' | 'link_inscricao'
+    'id' | 'titulo' | 'esporte' | 'data_inicio' | 'data_fim' | 'local_nome' | 'cidade' | 'estado' | 'categorias' | 'link_inscricao'
   >
 ): string {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';

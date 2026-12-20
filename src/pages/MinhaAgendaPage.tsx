@@ -419,9 +419,6 @@ export default function MinhaAgendaPage() {
                             <Clock className="h-3 w-3" />
                             {countdown.text}
                           </span>
-                          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
-                            Via {torneio.plataforma_origem}
-                          </span>
                         </div>
 
                         <Link

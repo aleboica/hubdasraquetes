@@ -6,6 +6,8 @@ import { cn } from '@/lib/utils';
 
 interface NavbarProps {
   totalTorneios?: number | null;
+  /** Data da última atualização dos torneios (ISO), quando conhecida. */
+  atualizadoEm?: string | null;
   isDark?: boolean;
   onToggleTheme?: () => void;
 }
@@ -18,7 +20,21 @@ const NAV_LINKS = [
   { href: '#quem-somos', label: 'Quem Somos' },
 ];
 
-export function Navbar({ totalTorneios, isDark = false, onToggleTheme }: NavbarProps) {
+export function Navbar({ totalTorneios, atualizadoEm, isDark = false, onToggleTheme }: NavbarProps) {
+  const dataAtualizacao = (() => {
+    if (atualizadoEm) {
+      const d = new Date(atualizadoEm);
+      if (!Number.isNaN(d.getTime())) {
+        return new Intl.DateTimeFormat('pt-BR', {
+          timeZone: 'America/Sao_Paulo',
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+        }).format(d);
+      }
+    }
+    return new Date().toLocaleDateString('pt-BR');
+  })();
   const location = useLocation();
   const isHome = location.pathname === '/';
   const [menuAberto, setMenuAberto] = useState(false);
@@ -93,27 +109,27 @@ export function Navbar({ totalTorneios, isDark = false, onToggleTheme }: NavbarP
           {typeof totalTorneios === 'number' && totalTorneios > 0 && (
             <span
               className={cn(
-                'hidden items-center gap-2 rounded-full border px-3.5 py-1.5 font-mono text-xs font-semibold md:inline-flex',
+                'hidden items-center gap-2 rounded-full border px-3.5 py-1.5 font-mono text-xs font-semibold whitespace-nowrap sm:inline-flex',
                 isDark
                   ? 'border-[#A3E635]/30 bg-[#A3E635]/10 text-[#A3E635]'
                   : 'border-[#3E7C0F]/35 bg-[#A3E635]/25 text-[#2F5D0B]'
               )}
             >
               <span className="h-2 w-2 rounded-full bg-[#A3E635]" />
-              {totalTorneios} etapas abertas
+              {totalTorneios} torneios disponíveis
             </span>
           )}
 
           {isHome ? (
             <span
               className={cn(
-                'hidden h-10 items-center rounded-full border px-4 font-mono text-xs font-semibold whitespace-nowrap sm:inline-flex sm:px-5',
+                'hidden h-10 items-center rounded-full border px-5 font-mono text-xs font-semibold whitespace-nowrap sm:inline-flex',
                 isDark
                   ? 'border-white/15 bg-white/5 text-[#D4D4D8]'
                   : 'border-zinc-200 bg-zinc-100 text-[#111111]'
               )}
             >
-              Atualizado em {new Date().toLocaleDateString('pt-BR')}
+              Atualizado em {dataAtualizacao}
             </span>
           ) : (
             <Link
@@ -143,6 +159,21 @@ export function Navbar({ totalTorneios, isDark = false, onToggleTheme }: NavbarP
           )}
         </div>
       </div>
+
+      {isHome && (
+        <div
+          className={cn(
+            'flex items-center justify-center gap-2 border-t px-4 py-2 font-mono text-[11px] font-semibold whitespace-nowrap sm:hidden',
+            isDark ? 'border-white/10 text-[#A3E635]' : 'border-[#10231B]/10 text-[#2F5D0B]'
+          )}
+        >
+          {typeof totalTorneios === 'number' && totalTorneios > 0 && (
+            <span>{totalTorneios} torneios disponíveis</span>
+          )}
+          <span aria-hidden="true">·</span>
+          <span>Atualizado em {dataAtualizacao}</span>
+        </div>
+      )}
 
       {/* Menu responsivo para celular e tablet */}
       {isHome && menuAberto && (

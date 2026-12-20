@@ -22,7 +22,8 @@ import {
   formatFullDateBR,
   formatTimestampBR,
   trackInscricaoClick,
-  trackWhatsAppShare,
+  trackWhatsAppShare,,
+  limparDescricaoPublica,
 } from '@/lib/torneios';
 import { cn, sanitizeExternalUrl } from '@/lib/utils';
 import type { Torneio } from '@/types/database';
@@ -188,7 +189,10 @@ export default function TorneioDetailPage() {
     torneio.cidade && torneio.cidade.trim().toLowerCase() !== 'brasil' ? torneio.cidade : '';
   const cidadeUf = cidadeReal ? `${cidadeReal} - ${torneio.estado}` : torneio.estado;
   const localBruto = (torneio.local_nome || '').trim();
-  const localEfetivo = /^brasil(\s*[-/]\s*[a-z]{2})?$/i.test(localBruto) ? '' : localBruto;
+  const localEfetivo =
+    /^brasil(\s*[-/]\s*[a-z]{2})?$/i.test(localBruto) || /^hub\s+[a-z0-9_-]+$/i.test(localBruto)
+      ? ''
+      : localBruto;
   const localNorm = localEfetivo.toLowerCase();
   const localSemDuplicarCidade =
     !localEfetivo ||
@@ -253,9 +257,6 @@ export default function TorneioDetailPage() {
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#0A0A0A]/80 px-3 py-1 text-xs font-semibold text-[#F8F7F4]">
                       <span className={cn('h-2 w-2 rounded-full', estilo.dot)} />
                       {torneio.esporte}
-                    </span>
-                    <span className="rounded-full border border-[#A3E635]/60 bg-black/70 px-3 py-1 text-xs font-bold text-[#BEF264]">
-                      via {torneio.plataforma_origem}
                     </span>
                   </div>
 
@@ -384,8 +385,8 @@ export default function TorneioDetailPage() {
                   Sobre o torneio
                 </h2>
                 <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-[#D4D4D8]">
-                  {torneio.descricao ||
-                    'Consulte o regulamento completo, horários das chaves e demais informações diretamente no site oficial de inscrição.'}
+                  {limparDescricaoPublica(torneio.descricao) ||
+                    'Consulte o regulamento completo, horários das chaves e demais informações diretamente na página oficial de inscrição.'}
                 </p>
               </div>
             </div>
@@ -396,7 +397,7 @@ export default function TorneioDetailPage() {
             <div className="sticky top-22 rounded-3xl border border-white/12 bg-[#18181B] p-6 space-y-4">
               <div>
                 <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#71717A]">
-                  Página oficial via {torneio.plataforma_origem}
+                  Inscrição oficial
                 </p>
                 <p className="mt-1 text-base font-bold text-[#F8F7F4]">
                   Confira valores e regulamento na página oficial
@@ -417,7 +418,7 @@ export default function TorneioDetailPage() {
                       <ExternalLink className="h-4 w-4" />
                     </a>
                     <p className="text-center text-[11px] leading-relaxed text-[#71717A]">
-                      Abre a página pública da etapa em {torneio.plataforma_origem} sem exigir login para consulta.
+                      Abre a página oficial de inscrição do torneio.
                     </p>
                   </>
                 ) : (

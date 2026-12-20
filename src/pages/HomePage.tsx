@@ -33,7 +33,8 @@ import {
   parseLocalDate,
   trackInscricaoClick,
   trackWhatsAppShare,
-  type PeriodoFiltro,
+  type PeriodoFiltro,,
+  limparDescricaoPublica,
 } from '@/lib/torneios';
 import { fotosDaLista } from '@/lib/fotos-esporte';
 import type { Torneio } from '@/types/database';
@@ -477,7 +478,6 @@ export default function HomePage() {
       Padel: 0,
       Pickleball: 0,
     };
-    const porPlataforma: Record<string, number> = {};
     const porEstado: Record<string, number> = {};
     const porRegiaoSP: Record<Exclude<RegiaoSPFiltro, ''>, number> = {
       capital: 0,
@@ -492,7 +492,6 @@ export default function HomePage() {
       if (t.esporte in porEsporte) {
         porEsporte[t.esporte] += 1;
       }
-      porPlataforma[t.plataforma_origem] = (porPlataforma[t.plataforma_origem] ?? 0) + 1;
       // Contador por estado respeita a modalidade selecionada, na mesma
       // regra da lista (só torneio que ainda vai começar, inscrição aberta).
       if (esporteFiltro === 'Todos' || t.esporte === esporteFiltro) {
@@ -507,7 +506,10 @@ export default function HomePage() {
       porEsporte,
       porEstado,
       porRegiaoSP,
-      porPlataforma,
+      ultimaAtualizacao: ativos.reduce<string | null>((max, t) => {
+        const v = t.ultima_sincronizacao;
+        return v && (!max || v > max) ? v : max;
+      }, null),
       cidadesLista: Array.from(cidadesFiltradasSet).sort((a, b) => a.localeCompare(b, 'pt-BR')),
       cidadesTodoBrasil: Array.from(cidades).sort((a, b) => a.localeCompare(b, 'pt-BR')),
       cidadesNomes,
@@ -594,7 +596,7 @@ export default function HomePage() {
 
       if (termoNome) {
         const nomeHaystack = normalizarBusca(
-          `${t.titulo} ${t.local_nome} ${t.cidade} ${t.descricao || ''} ${t.plataforma_origem}`
+          `${t.titulo} ${t.local_nome} ${t.cidade}`
         );
         if (!nomeHaystack.includes(termoNome)) {
           return false;
@@ -898,6 +900,7 @@ export default function HomePage() {
     >
       <Navbar
         totalTorneios={loading ? null : metricas.totalAtivos}
+        atualizadoEm={metricas.ultimaAtualizacao}
         isDark={isDark}
         onToggleTheme={toggleTheme}
       />
@@ -905,7 +908,7 @@ export default function HomePage() {
       {/* 01 · HERO DIREÇÃO B: FAIXAS DIAGONAIS DOS 4 ESPORTES */}
       <section
         className={cn(
-          'relative overflow-hidden border-b pt-20 sm:pt-24',
+          'relative overflow-hidden border-b pt-[7.5rem] sm:pt-24',
           isDark
             ? 'border-white/10 bg-[#0A0A0A] text-[#F8F7F4]'
             : 'border-[#10231B]/10 bg-[#EFF4E4] text-[#10231B]'
@@ -1893,10 +1896,7 @@ export default function HomePage() {
         </div>
       </main>
 
-      {/* 03 · O FIM DA BUSCA FRAGMENTADA + DIRETÓRIO DAS 17 PLATAFORMAS */}
-      <ComoFuncionaSection
-        contagemPorPlataforma={metricas.porPlataforma}
-      />
+      <ComoFuncionaSection />
 
       {/* 04 · RADAR DE ALERTAS PARA ATLETAS (ARTE ATMOSFÉRICA DE FUNDO + FORMULÁRIO) */}
       <RadarAlertasSection />
@@ -2039,9 +2039,6 @@ export default function HomePage() {
                   />
                   {torneioAtivo.esporte}
                 </span>
-                <span className="rounded-full border border-[#A3E635]/35 bg-[#A3E635]/12 px-3 py-1 text-xs font-semibold text-[#A3E635]">
-                  via {torneioAtivo.plataforma_origem}
-                </span>
               </div>
 
               <button
@@ -2123,8 +2120,8 @@ export default function HomePage() {
               </div>
             )}
 
-            {torneioAtivo.descricao && (
-              <p className="mt-4 text-sm leading-relaxed text-[#D4D4D8]">{torneioAtivo.descricao}</p>
+            {limparDescricaoPublica(torneioAtivo.descricao) && (
+              <p className="mt-4 text-sm leading-relaxed text-[#D4D4D8]">{limparDescricaoPublica(torneioAtivo.descricao)}</p>
             )}
 
             {/* Assistente Gemini IA para criar convite de WhatsApp + checklist pré-etapa */}
@@ -2139,7 +2136,7 @@ export default function HomePage() {
                   onClick={() => void trackInscricaoClick(torneioAtivo.id)}
                   className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#A3E635] px-5 text-sm font-bold text-[#0A0A0A] transition-colors hover:bg-[#84CC16]"
                 >
-                  Página oficial ({torneioAtivo.plataforma_origem})
+                  Inscrever-se
                   <ExternalLink className="h-4 w-4" />
                 </a>
               )}

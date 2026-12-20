@@ -79,7 +79,11 @@ function normalizarLocal(texto: string): string {
  */
 function montarLinhaLocal(torneio: Torneio): { principal: string; complemento: string } {
   const localBruto = (torneio.local_nome ?? '').trim();
-  const local = /^brasil(\s*[-/]\s*[a-z]{2})?$/i.test(localBruto) ? '' : localBruto;
+  // Nome interno de coleta (ex.: "Hub jasports") não é arena: não exibir.
+  const local =
+    /^brasil(\s*[-/]\s*[a-z]{2})?$/i.test(localBruto) || /^hub\s+[a-z0-9_-]+$/i.test(localBruto)
+      ? ''
+      : localBruto;
   // Algumas fontes (ex.: COBRAPA) gravam cidade genérica "Brasil"
   // quando não sabem a cidade: não mostrar "Brasil - PR". Sem cidade
   // real, vale o local/arena; sem local, só a UF. Não inventar cidade.
@@ -348,15 +352,6 @@ export function TorneioCard({
 
       {/* Rodapé do Card */}
       <div className="relative z-10 mt-auto border-t border-white/10 bg-[#0A0A0A]/80 px-5 py-4">
-        <div className="mb-3 flex items-center justify-between gap-2 text-xs">
-          <span className="truncate font-normal text-[#A1A1AA]">
-            Origem{' '}
-            <strong className="font-semibold text-[#F8F7F4]">
-              {torneio.plataforma_origem}
-            </strong>
-          </span>
-        </div>
-
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <a
             href={whatsAppUrl}

@@ -7,9 +7,9 @@ const DOCUMENTOS: Record<Documento, { titulo: string; paragrafos: string[] }> = 
   termos: {
     titulo: 'Termos de Uso',
     paragrafos: [
-      'O Hub das Raquetes é uma plataforma gratuita de descoberta de torneios de Beach Tennis, Tênis, Padel e Pickleball. Reunimos em um só lugar etapas divulgadas em portais, arenas, federações e organizadores.',
+      'O Hub das Raquetes é um calendário gratuito de torneios de Beach Tennis, Tênis, Padel e Pickleball. Reunimos em um só lugar as etapas abertas de todo o Brasil.',
       'As inscrições acontecem sempre no site oficial de cada torneio. O Hub das Raquetes não vende inscrições, não cobra comissão do atleta e não se responsabiliza por regulamentos, horários, valores ou alterações feitas pelos organizadores.',
-      'As informações exibidas (datas, locais, categorias e links) vêm das fontes oficiais e são atualizadas periodicamente, mas podem mudar sem aviso. Confirme sempre os detalhes na página oficial antes de se inscrever ou viajar.',
+      'As informações exibidas (datas, locais, categorias e links) são atualizadas periodicamente, mas podem mudar sem aviso. Confirme sempre os detalhes na página oficial do torneio antes de se inscrever ou viajar.',
       'Organizadores e arenas podem divulgar etapas gratuitamente. As informações enviadas são conferidas antes da publicação e podem ser corrigidas ou removidas a pedido do responsável.',
     ],
   },

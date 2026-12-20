@@ -28,7 +28,7 @@ const EMAIL_ORGANIZADOR = `mailto:${DESTINO_EMAIL}?subject=${encodeURIComponent(
 
 const BENEFICIOS_ARENA = [
   'Publicação gratuita no calendário nacional sem comissão sobre inscrições.',
-  'Redirecionamento direto para o seu link oficial (LetzPlay, OTicket Play, Sympla, Tênis Integrado ou formulário próprio).',
+  'Redirecionamento direto para o seu link oficial de inscrição.',
   'Card padronizado com botão Chamar Dupla pronto para compartilhamento no WhatsApp.',
 ];
 
@@ -188,7 +188,7 @@ export function OrganizadoresSection() {
               </div>
               <div className="space-y-1.5 sm:col-span-2">
                 <label htmlFor="org-link" className={labelCls}>Link oficial de inscrição</label>
-                <input id="org-link" value={link} onChange={(e) => setLink(e.target.value)} disabled={enviando} placeholder="Cole o link do LetzPlay, OTicket, Sympla…" className={inputCls} />
+                <input id="org-link" value={link} onChange={(e) => setLink(e.target.value)} disabled={enviando} placeholder="Cole o link oficial de inscrição…" className={inputCls} />
               </div>
               <div className="space-y-1.5 sm:col-span-2">
                 <label htmlFor="org-detalhes" className={labelCls}>Categorias ou correção necessária</label>

@@ -300,7 +300,7 @@ export function RadarAlertasSection() {
           {modo === 'sugerir' && (
             <div className="space-y-1.5 sm:col-span-2">
               <label htmlFor="alerta-detalhes" className={labelCls}>Nome do torneio, arena ou link de inscrição *</label>
-              <textarea id="alerta-detalhes" rows={3} required placeholder="Informe cidade, data aproximada, nome da etapa e link (LetzPlay, OTicket, Sympla, etc.)" value={detalhes} onChange={(e) => setDetalhes(e.target.value)} disabled={enviando} className="w-full resize-y rounded-xl border border-white/15 bg-[#18181B]/85 px-4 py-3 text-base text-[#F8F7F4] placeholder:text-white/35 backdrop-blur-xs focus:border-[#A3E635] focus:outline-none sm:text-sm" />
+              <textarea id="alerta-detalhes" rows={3} required placeholder="Informe cidade, data aproximada, nome da etapa e link oficial" value={detalhes} onChange={(e) => setDetalhes(e.target.value)} disabled={enviando} className="w-full resize-y rounded-xl border border-white/15 bg-[#18181B]/85 px-4 py-3 text-base text-[#F8F7F4] placeholder:text-white/35 backdrop-blur-xs focus:border-[#A3E635] focus:outline-none sm:text-sm" />
             </div>
           )}
 

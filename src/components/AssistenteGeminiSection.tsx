@@ -40,11 +40,6 @@ export interface TorneioEditavelIA {
   confianca: 'alta' | 'media' | 'verificar';
 }
 
-interface FonteWebIA {
-  titulo: string;
-  url: string;
-}
-
 export interface ContextoBuscaIA {
   consulta: string;
   esporte: Esporte | 'Todos';
@@ -64,7 +59,7 @@ interface AssistenteGeminiSectionProps {
 }
 
 const MENSAGENS_LOADING_BUSCA = [
-  'Consultando plataformas brasileiras com Gemini IA...',
+  'Montando seu convite com Gemini IA...',
   'Verificando datas, cidades e links oficiais na web...',
   'Estruturando etapas encontradas para revisão...',
 ];
@@ -141,7 +136,6 @@ export function AssistenteGeminiSection({
 
   const [resumoIA, setResumoIA] = useState<string | null>(null);
   const [dicasIA, setDicasIA] = useState<string[]>([]);
-  const [fontesWeb, setFontesWeb] = useState<FonteWebIA[]>([]);
   const [camposFaltando, setCamposFaltando] = useState<string[]>([]);
 
   const [rascunhos, setRascunhos] = useState<TorneioEditavelIA[]>([]);
@@ -207,7 +201,6 @@ export function AssistenteGeminiSection({
         resumo?: string;
         torneios?: TorneioEditavelIA[];
         dicas_busca?: string[];
-        fontes_web?: FonteWebIA[];
       } | null;
 
       if (!resp.ok || !data?.ok) {
@@ -219,7 +212,6 @@ export function AssistenteGeminiSection({
 
       setResumoIA(data.resumo ?? null);
       setDicasIA(Array.isArray(data.dicas_busca) ? data.dicas_busca : []);
-      setFontesWeb(Array.isArray(data.fontes_web) ? data.fontes_web : []);
       const lista = Array.isArray(data.torneios) ? data.torneios : [];
       setRascunhos(lista);
       setIndiceAtivo(0);
@@ -255,7 +247,6 @@ export function AssistenteGeminiSection({
     setFeedbackSalvar(null);
     setResumoIA(null);
     setDicasIA([]);
-    setFontesWeb([]);
 
     try {
       const resp = await fetch('/api/ia-torneios', {
@@ -406,7 +397,7 @@ export function AssistenteGeminiSection({
             Não achou no calendário? Busque na web ou extraia de um texto
           </h3>
           <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#A1A1AA] sm:text-sm">
-            O Gemini IA pesquisa etapas nas plataformas brasileiras, estrutura os dados em
+            O Gemini IA estrutura os dados da etapa em
             formulário editável e permite salvar no Hub após sua revisão.
           </p>
         </div>
@@ -536,7 +527,7 @@ export function AssistenteGeminiSection({
             rows={5}
             value={textoLivre}
             onChange={(e) => setTextoLivre(e.target.value)}
-            placeholder="Ex.: 3º Open Arena Morumbi de Beach Tennis! Dias 19 e 20 de dezembro em São Paulo/SP. Categorias A, B, C, D e Iniciante. Inscrição R$ 140 pelo link https://letzplay.me/..."
+            placeholder="Ex.: 3º Open Arena Morumbi de Beach Tennis! Dias 19 e 20 de dezembro em São Paulo/SP. Categorias A, B, C, D e Iniciante. Inscrição R$ 140 pelo link oficial..."
             className="w-full rounded-2xl border border-white/12 bg-[#0A0A0A] p-3.5 text-sm text-[#F8F7F4] placeholder:text-white/35 focus:border-[#A3E635] focus:outline-none"
           />
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -614,7 +605,7 @@ export function AssistenteGeminiSection({
         </Alert>
       )}
 
-      {/* Síntese da Pesquisa Web + Fontes Verificadas */}
+      {/* Síntese da pesquisa */}
       {resumoIA && !carregando && (
         <div className="mt-5 space-y-3 rounded-2xl border border-white/10 bg-[#0A0A0A]/80 p-4">
           <p className="text-sm leading-relaxed text-[#E4E4E7]">{resumoIA}</p>
@@ -630,28 +621,7 @@ export function AssistenteGeminiSection({
             </ul>
           )}
 
-          {fontesWeb.length > 0 && (
-            <div className="border-t border-white/10 pt-3">
-              <p className="font-mono text-[10px] font-semibold tracking-[0.18em] text-[#71717A] uppercase">
-                Fontes consultadas na web
-              </p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {fontesWeb.map((fonte) => (
-                  <a
-                    key={fonte.url}
-                    href={fonte.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-[#18181B] px-2.5 py-1 text-xs text-[#D4D4D8] transition-colors hover:border-[#A3E635]/50 hover:text-[#A3E635]"
-                  >
-                    <span className="max-w-[220px] truncate">{fonte.titulo}</span>
-                    <ExternalLink className="h-3 w-3 shrink-0" />
-                  </a>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
+                  </div>
       )}
 
       {/* Aviso de campos faltando após extração */}
@@ -815,7 +785,7 @@ export function AssistenteGeminiSection({
                 type="url"
                 value={rascunhoAtivo.link_inscricao}
                 onChange={(e) => atualizarCampoRascunho('link_inscricao', e.target.value)}
-                placeholder="https://letzplay.me/... ou link oficial da etapa"
+                placeholder="Link oficial de inscrição da etapa"
                 className="h-10 w-full rounded-xl border border-white/12 bg-[#0A0A0A] px-3 text-sm text-[#F8F7F4] focus:border-[#A3E635] focus:outline-none"
               />
             </div>
