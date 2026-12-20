@@ -9,6 +9,7 @@ import { coletarTorneiosCbbtSpbt } from './sources/cbbtSpbt.js';
 import { coletarTorneiosCobrapa } from './sources/cobrapa.js';
 import { coletarTorneiosCsvFeeds } from './sources/csvFeed.js';
 import { coletarTorneiosItfBeachTennis } from './sources/itfBeachTennis.js';
+import { coletarTorneiosLetzPlayAuto } from './sources/letzPlayAuto.js';
 import { coletarTorneiosFip, coletarTorneiosItfWorldTennis, coletarTorneiosTournify } from './sources/internacionais.js';
 import { coletarTorneiosOTicketPlay } from './sources/oticketPlay.js';
 import { coletarTorneiosPickleballIntegrado } from './sources/pickleballIntegrado.js';
@@ -112,20 +113,12 @@ export async function executarSincronizacaoCompleta(
     },
   ];
 
-  // Coleta direta pausada em 20/12/2026: os Termos de Uso da fonte
-  // (cláusulas 5.1 e 5.3) vedam acesso automatizado, sincronização e
-  // exploração em produto derivado sem licença escrita. Sem requisição:
-  // novos torneios dessa origem entram por envio do organizador
-  // (conferência pendente) ou descoberta indireta em páginas de terceiros.
+  // LetzPlay roda em cron próprio (logo depois do sync geral) para não
+  // estourar o tempo da função nem derrubar as outras fontes.
   const fonteLetzPlay: FonteColeta = {
-    nome: 'Origem com coleta direta pausada (termos)',
+    nome: 'LetzPlay (hubs públicos)',
     slug: 'letzplay',
-    executar: async () => ({
-      itens: [],
-      permitirZero: true,
-      detalhes:
-        'Coleta direta pausada por vedação nos Termos de Uso (5.1/5.3), sem licença escrita. Nenhuma requisição feita; canal vigente: envio do organizador com conferência.',
-    }),
+    executar: () => coletarTorneiosLetzPlayAuto(),
   };
 
   if (process.env.SYNC_CSV_URLS && process.env.SYNC_CSV_URLS.trim().length > 0) {
