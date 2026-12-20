@@ -949,11 +949,7 @@ export default function HomePage() {
     >
       <Navbar
         totalTorneios={loading ? null : metricas.totalAtivos}
-<<<<<<< HEAD
         ultimaAtualizacao={ultimaAtualizacao}
-=======
-        atualizadoEm={metricas.ultimaAtualizacao}
->>>>>>> 5cffb14d13fac125349c9f243421eb68ef1571f6
         isDark={isDark}
         onToggleTheme={toggleTheme}
         onEnviarTorneio={abrirNovoEnvioRapido}

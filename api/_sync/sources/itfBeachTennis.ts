@@ -116,20 +116,11 @@ export async function coletarTorneiosItfBeachTennis(): Promise<{
   detalhes: string;
   permitirZero?: boolean;
 }> {
-<<<<<<< HEAD
   const minDateD1 = getMinActiveDateISO();
-  const url = `https://www.itftennis.com/tennis/api/TournamentApi/GetCalendar?circuitCode=BT&take=250&dateFrom=${minDateD1}`;
-=======
-  const hoje = getTodayISO();
-  // Diagnóstico 20/12/2026: a ITF migrou para world.tennis e o anti-bot
-  // (Incapsula) devolve HTML de desafio para leitura automática nos dois
-  // domínios. Tentamos os dois; se ambos bloquearem, é zero monitorado —
-  // as etapas brasileiras também chegam via Tênis Integrado/CBT e LetzPlay.
   const urls = [
-    `https://www.world.tennis/tennis/api/TournamentApi/GetCalendar?circuitCode=BT&take=250&dateFrom=${hoje}`,
-    `https://www.itftennis.com/tennis/api/TournamentApi/GetCalendar?circuitCode=BT&take=250&dateFrom=${hoje}`,
+    `https://www.world.tennis/tennis/api/TournamentApi/GetCalendar?circuitCode=BT&take=250&dateFrom=${minDateD1}`,
+    `https://www.itftennis.com/tennis/api/TournamentApi/GetCalendar?circuitCode=BT&take=250&dateFrom=${minDateD1}`,
   ];
->>>>>>> 5cffb14d13fac125349c9f243421eb68ef1571f6
 
   try {
     let text: string | null = null;

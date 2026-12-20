@@ -20,12 +20,8 @@ import type { SyncRunReport, SyncSourceSummary, TorneioNormalizado } from './typ
 
 interface FonteColeta {
   nome: string;
-<<<<<<< HEAD
   slug: string;
-  executar: () => Promise<{ itens: TorneioNormalizado[]; detalhes: string }>;
-=======
   executar: () => Promise<{ itens: TorneioNormalizado[]; detalhes: string; permitirZero?: boolean }>;
->>>>>>> 5cffb14d13fac125349c9f243421eb68ef1571f6
 }
 
 export async function executarSincronizacaoCompleta(
@@ -73,14 +69,17 @@ export async function executarSincronizacaoCompleta(
     },
     {
       nome: 'ITF World Tennis Tour Brasil (M/F)',
+      slug: 'itf_bt',
       executar: () => coletarTorneiosItfWorldTennis(),
     },
     {
       nome: 'FIP Padel (calendário público, Brasil)',
+      slug: 'cobrapa',
       executar: () => coletarTorneiosFip(),
     },
     {
       nome: 'Tournify (Explore público, Brasil)',
+      slug: 'tournify',
       executar: () => coletarTorneiosTournify(),
     },
     {
@@ -94,6 +93,7 @@ export async function executarSincronizacaoCompleta(
   // estourar o tempo da função nem derrubar as outras fontes.
   const fonteLetzPlay: FonteColeta = {
     nome: 'LetzPlay (hubs públicos)',
+    slug: 'letzplay',
     executar: () => coletarTorneiosLetzPlayAuto(),
   };
 
@@ -105,17 +105,12 @@ export async function executarSincronizacaoCompleta(
     });
   }
 
-<<<<<<< HEAD
   // 1. Executa sincronização de todas as fontes automáticas e feeds ativos
-  for (let idx = 0; idx < listaFontes.length; idx++) {
-    const f = listaFontes[idx];
-=======
   const fontesParaRodar =
     opcoes.somente === 'letzplay' ? [fonteLetzPlay] : listaFontes;
 
   for (let idx = 0; idx < fontesParaRodar.length; idx++) {
     const f = fontesParaRodar[idx];
->>>>>>> 5cffb14d13fac125349c9f243421eb68ef1571f6
     try {
       const resultado = await f.executar();
       const { inseridos, atualizados, duplicados } = await upsertTorneios(resultado.itens, {
@@ -130,19 +125,12 @@ export async function executarSincronizacaoCompleta(
         encontrados: resultado.itens.length,
         inseridos,
         atualizados,
-<<<<<<< HEAD
         encerrados: 0,
-        status: 'ok',
-        detalhes: resultado.detalhes,
-=======
-        encerrados: idx === 0 ? encerrados : 0,
-        // Zero encontrado nunca é "ok" silencioso: vira alerta parcial no log/painel.
         status: resultado.itens.length === 0 && !resultado.permitirZero ? 'parcial' : 'ok',
         detalhes:
           resultado.itens.length === 0 && !resultado.permitirZero
             ? `ALERTA: fonte retornou 0 torneios — verificar se o portal mudou ou bloqueou a leitura. ${resultado.detalhes}`
             : resultado.detalhes,
->>>>>>> 5cffb14d13fac125349c9f243421eb68ef1571f6
       };
       await Promise.all([
         registrarSyncLog(summary),

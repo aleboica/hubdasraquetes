@@ -23,6 +23,8 @@ export function autorizarCronOuAdmin(request: Request): boolean {
   return false;
 }
 
+export const maxDuration = 60;
+
 export async function handleDailySyncRequest(request: Request): Promise<Response> {
   if (!autorizarCronOuAdmin(request)) {
     return Response.json(
@@ -35,7 +37,8 @@ export async function handleDailySyncRequest(request: Request): Promise<Response
   }
 
   try {
-    const report = await executarSincronizacaoCompleta();
+    const fonte = new URL(request.url).searchParams.get('fonte') ?? undefined;
+    const report = await executarSincronizacaoCompleta({ somente: fonte });
     return Response.json({ ok: true, ...report }, { status: 200 });
   } catch (err) {
     return Response.json(
