@@ -851,8 +851,8 @@ export function prepararTorneioManual(t: Record<string, unknown>): ResultadoPrep
 
   const dataFim = normalizarDataISO(String(t.data_fim ?? '')) ?? dataInicio;
   const prazo = normalizarDataISO(String(t.prazo_inscricao ?? ''));
-  const cidade = String(t.cidade ?? 'São Paulo').trim() || 'São Paulo';
-  const estado = normalizarUF(String(t.estado ?? 'SP'));
+  const cidade = String(t.cidade ?? '').trim();
+  const estado = normalizarUF(String(t.estado ?? ''));
   const localNome = String(t.local_nome ?? '').trim() || `${cidade} - ${estado}`;
   const plataforma = normalizarNomePlataforma(
     String(t.plataforma_origem ?? '').trim() || detectarPlataforma(linkSeguro),
@@ -866,15 +866,10 @@ export function prepararTorneioManual(t: Record<string, unknown>): ResultadoPrep
         .map((c) => c.trim())
         .filter(Boolean);
 
-  const modalidadesPadrao =
-    esporte === 'Tênis'
-      ? ['Simples', 'Dupla Masculina', 'Dupla Feminina']
-      : ['Dupla Masculina', 'Dupla Feminina', 'Mista'];
-
   const modalidadesBrutas = Array.isArray(t.modalidades)
     ? t.modalidades.map((m) => String(m).trim()).filter(Boolean)
-    : modalidadesPadrao;
-  const modalidades = normalizarModalidadesPadrao(modalidadesBrutas, esporte);
+    : [];
+  const modalidades = modalidadesBrutas.length > 0 ? normalizarModalidadesPadrao(modalidadesBrutas, esporte) : [];
 
   const explicitKey = typeof t.external_key === 'string' ? t.external_key.trim().toLowerCase() : '';
   const letzIdMatch = linkSeguro.match(/letzplay\.me\/[^/]+\/(?:tourneys|tournaments)\/(\d+)/i);
@@ -897,8 +892,8 @@ export function prepararTorneioManual(t: Record<string, unknown>): ResultadoPrep
       estado,
       local_nome: localNome,
       endereco: String(t.endereco ?? '').trim() || null,
-      categorias: categorias.length > 0 ? categorias : ['Iniciante', 'C', 'B', 'Open'],
-      modalidades: modalidades.length > 0 ? modalidades : modalidadesPadrao,
+      categorias,
+      modalidades,
       plataforma_origem: plataforma,
       link_inscricao: linkSeguro,
       valor_inscricao: String(t.valor_inscricao ?? '').trim() || null,

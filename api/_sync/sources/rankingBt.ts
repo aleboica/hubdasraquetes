@@ -89,8 +89,12 @@ export async function coletarTorneiosRankingBt(): Promise<{
           /<meta\s+name="description"\s+content="([^"]*)"/i
         );
         const descText = descMeta ? stripHtml(descMeta[1]) : '';
-        const cidadeMatch = descText.match(/realizado em\s+([A-ZÀ-Úa-zà-ú\s]+)/i);
-        const cidade = cidadeMatch ? cidadeMatch[1].trim() : 'Santos';
+        const cidadeMatch = descText.match(/realizado em\s+([A-ZÀ-Úa-zà-ú\s]+?)(?:\s*[-/]\s*([A-Z]{2}))?(?:\.|,|$)/i);
+        const cidade = cidadeMatch ? cidadeMatch[1].trim() : '';
+        const estado = cidadeMatch?.[2]?.toUpperCase() ?? '';
+        // Descoberta indireta só publica o que a página de terceiro afirma:
+        // sem cidade/UF explícitos, o torneio não entra por chute.
+        if (!cidade || !estado) return null;
 
         // Procura data final "DD de <mês> de YYYY – DD de <mês> de YYYY"
         const txt = stripHtml(html);
@@ -118,17 +122,17 @@ export async function coletarTorneiosRankingBt(): Promise<{
           esporte: 'Beach Tennis' as const,
           data_inicio: dataSlug,
           data_fim: dataFim,
-          prazo_inscricao: dataSlug,
+          prazo_inscricao: null,
           cidade,
-          estado: 'SP',
-          local_nome: `${cidade} · Ranking BT`,
+          estado,
+          local_nome: `${cidade} - ${estado}`,
           endereco: null,
-          categorias: ['Iniciante', 'D', 'C', 'B', 'A', 'Open'],
-          modalidades: ['Dupla Masculina', 'Dupla Feminina', 'Mista'],
+          categorias: [],
+          modalidades: [],
           plataforma_origem: plataforma === 'Site Oficial' ? 'Ranking BT' : plataforma,
           link_inscricao: linkInscricao,
           valor_inscricao: null,
-          premiacao: 'Etapa homologada Ranking BT (Baixada Santista / Litoral SP)',
+          premiacao: null,
           descricao: descText || 'Etapa oficial homologada no Ranking BT.',
           imagem_url: null,
         } satisfies TorneioNormalizado;

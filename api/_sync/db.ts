@@ -1,6 +1,7 @@
 import { neon } from '@neondatabase/serverless';
 import type {
   IngestionMethodSync,
+  StatusTorneioSync,
   SyncSourceSummary,
   TorneioNormalizado,
   VerificationStatusSync,
@@ -37,6 +38,10 @@ export interface UpsertOptions {
   verificationStatus?: VerificationStatusSync;
   sourcePlatformOverride?: string;
   skipExistingByDedupeKey?: boolean;
+  /** Status de novos registros; padrão 'publicado'. Envio manual usa 'rascunho'. */
+  statusNovo?: StatusTorneioSync;
+  /** Não preencher modalidades padrão quando a origem não informou. */
+  naoInventarModalidades?: boolean;
 }
 
 export async function upsertTorneios(
@@ -67,7 +72,7 @@ export async function upsertTorneios(
         rawItem.plataforma_origem,
         rawItem.link_inscricao
       ),
-      modalidades: normalizarModalidadesPadrao(rawItem.modalidades, rawItem.esporte),
+      modalidades: options.naoInventarModalidades && (!rawItem.modalidades || rawItem.modalidades.length === 0) ? [] : normalizarModalidadesPadrao(rawItem.modalidades, rawItem.esporte),
     };
     const sourcePlatform =
       options.sourcePlatformOverride ||
@@ -187,7 +192,7 @@ export async function upsertTorneios(
         ${ingestionMethod},
         ${verificationStatus},
         ${dedupeKey},
-        'publicado',
+        ${options.statusNovo ?? 'publicado'},
         now()
       )
       ON CONFLICT (external_key) DO UPDATE SET
@@ -214,7 +219,7 @@ export async function upsertTorneios(
         ingestion_method = EXCLUDED.ingestion_method,
         verification_status = EXCLUDED.verification_status,
         dedupe_key = EXCLUDED.dedupe_key,
-        status = 'publicado',
+        status = CASE WHEN torneios.status = 'publicado' THEN 'publicado' ELSE EXCLUDED.status END,
         ultima_sincronizacao = now()
       RETURNING (xmax = 0) AS inserted
     `;
@@ -610,6 +615,19 @@ export async function previewTournamentUrl(
   }
 
   const plataforma = detectarPlataforma(safeUrl);
+  if (parsed.hostname === 'letzplay.me' || parsed.hostname.endsWith('.letzplay.me')) {
+    // Termos da fonte vedam leitura automatizada sem licença escrita:
+    // o link é aceito como destino, os dados vêm do organizador.
+    return {
+      leitura_automatica: false,
+      esporte_identificado: false,
+      esporte: null,
+      aviso: 'Link aceito. Complete os dados do torneio abaixo para conferência antes da publicação.',
+      plataforma_origem: plataforma,
+      source_platform: mapearSourcePlatform(plataforma, safeUrl),
+      link_inscricao: safeUrl,
+    };
+  }
   const sourcePlatform = mapearSourcePlatform(plataforma, safeUrl);
 
   const controller = new AbortController();

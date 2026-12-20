@@ -6,12 +6,8 @@ import { cn } from '@/lib/utils';
 
 interface NavbarProps {
   totalTorneios?: number | null;
-<<<<<<< HEAD
+  /** Data/hora da última atualização já formatada, quando conhecida. */
   ultimaAtualizacao?: string | null;
-=======
-  /** Data da última atualização dos torneios (ISO), quando conhecida. */
-  atualizadoEm?: string | null;
->>>>>>> 5cffb14d13fac125349c9f243421eb68ef1571f6
   isDark?: boolean;
   onToggleTheme?: () => void;
   onEnviarTorneio?: () => void;
@@ -25,7 +21,6 @@ const NAV_LINKS = [
   { href: '#quem-somos', label: 'Quem Somos' },
 ];
 
-<<<<<<< HEAD
 export function Navbar({
   totalTorneios,
   ultimaAtualizacao,
@@ -33,23 +28,14 @@ export function Navbar({
   onToggleTheme,
   onEnviarTorneio,
 }: NavbarProps) {
-=======
-export function Navbar({ totalTorneios, atualizadoEm, isDark = false, onToggleTheme }: NavbarProps) {
-  const dataAtualizacao = (() => {
-    if (atualizadoEm) {
-      const d = new Date(atualizadoEm);
-      if (!Number.isNaN(d.getTime())) {
-        return new Intl.DateTimeFormat('pt-BR', {
-          timeZone: 'America/Sao_Paulo',
-          day: '2-digit',
-          month: '2-digit',
-          year: 'numeric',
-        }).format(d);
-      }
-    }
-    return new Date().toLocaleDateString('pt-BR');
-  })();
->>>>>>> 5cffb14d13fac125349c9f243421eb68ef1571f6
+  const dataAtualizacao =
+    ultimaAtualizacao ||
+    new Intl.DateTimeFormat('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    }).format(new Date());
   const location = useLocation();
   const isHome = location.pathname === '/';
   const [menuAberto, setMenuAberto] = useState(false);
@@ -149,28 +135,13 @@ export function Navbar({ totalTorneios, atualizadoEm, isDark = false, onToggleTh
           {isHome ? (
             <span
               className={cn(
-<<<<<<< HEAD
-                'hidden h-10 items-center rounded-full border px-3.5 font-mono text-[11px] font-semibold xl:inline-flex',
-=======
-                'hidden h-10 items-center rounded-full border px-5 font-mono text-xs font-semibold whitespace-nowrap sm:inline-flex',
->>>>>>> 5cffb14d13fac125349c9f243421eb68ef1571f6
+                'hidden h-10 items-center rounded-full border px-3.5 font-mono text-[11px] font-semibold whitespace-nowrap xl:inline-flex',
                 isDark
                   ? 'border-white/15 bg-white/5 text-[#D4D4D8]'
                   : 'border-zinc-200 bg-zinc-100 text-[#111111]'
               )}
             >
-<<<<<<< HEAD
-              Atualizado em{' '}
-              {ultimaAtualizacao ||
-                new Intl.DateTimeFormat('pt-BR', {
-                  timeZone: 'America/Sao_Paulo',
-                  day: '2-digit',
-                  month: '2-digit',
-                  year: 'numeric',
-                }).format(new Date())}
-=======
               Atualizado em {dataAtualizacao}
->>>>>>> 5cffb14d13fac125349c9f243421eb68ef1571f6
             </span>
           ) : (
             <Link

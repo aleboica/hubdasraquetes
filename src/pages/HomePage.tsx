@@ -54,7 +54,6 @@ import { QuemSomosSection } from '@/components/QuemSomosSection';
 import { EnvioRapidoTorneioModal } from '@/components/EnvioRapidoTorneioModal';
 import { ConviteIaTorneioPanel } from '@/components/AssistenteGeminiSection';
 import {
-  formatPlatformDisplayBadge,
   isNonAutoReadableTournament,
 } from '@/services/ingestion';
 import { Logo } from '@/components/Logo';
@@ -2097,9 +2096,6 @@ export default function HomePage() {
                     )}
                   />
                   {torneioAtivo.esporte}
-                </span>
-                <span className="rounded-full border border-[#A3E635]/35 bg-[#A3E635]/12 px-3 py-1 text-xs font-semibold text-[#A3E635]">
-                  Via {formatPlatformDisplayBadge(torneioAtivo.plataforma_origem)}
                 </span>
               </div>
 

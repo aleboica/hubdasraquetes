@@ -8,7 +8,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { ESPORTES, ESTADOS_BRASIL, PLATAFORMAS_INTEGRADAS, type Esporte } from '@/lib/constants';
+import { ESPORTES, ESTADOS_BRASIL, type Esporte } from '@/lib/constants';
 import {
   detectarPlataformaPorUrl,
   getMinActiveDateSaoPauloISO,
@@ -17,7 +17,6 @@ import { cn } from '@/lib/utils';
 import type { Torneio } from '@/types/database';
 import {
   FORMATOS_INGESTAO,
-  PENDING_PLATFORMS_CATALOG,
   parseWhatsAppOrInstagramText,
   previewPublicTournamentUrl,
   submitQuickTournament,
@@ -46,17 +45,16 @@ export function EnvioRapidoTorneioModal({
   const [esporte, setEsporte] = useState<Esporte | ''>('Beach Tennis');
   const [plataformaOrigem, setPlataformaOrigem] = useState('BoraProPlay');
   const [titulo, setTitulo] = useState('');
-  const [cidade, setCidade] = useState('São Paulo');
-  const [estado, setEstado] = useState('SP');
+  const [cidade, setCidade] = useState('');
+  const [estado, setEstado] = useState('');
   const [localNome, setLocalNome] = useState('');
   const [dataInicio, setDataInicio] = useState('');
   const [dataFim, setDataFim] = useState('');
-  const [modalidades, setModalidades] = useState<string[]>([
-    'Dupla Masculina',
-    'Dupla Feminina',
-    'Mista',
-  ]);
-  const [categoriasTexto, setCategoriasTexto] = useState('Iniciante, D, C, B, Open');
+  const [modalidades, setModalidades] = useState<string[]>([]);
+  const [categoriasTexto, setCategoriasTexto] = useState('');
+  const [prazoInscricao, setPrazoInscricao] = useState('');
+  const [contatoOrganizador, setContatoOrganizador] = useState('');
+  const [confirmacaoAberto, setConfirmacaoAberto] = useState(false);
   const [valorInscricao, setValorInscricao] = useState('');
   const [premiacao, setPremiacao] = useState('');
   const [linkInscricao, setLinkInscricao] = useState('');
@@ -86,16 +84,17 @@ export function EnvioRapidoTorneioModal({
       setModalidades(
         torneioParaAtualizar.modalidades && torneioParaAtualizar.modalidades.length > 0
           ? torneioParaAtualizar.modalidades
-          : ['Dupla Masculina', 'Dupla Feminina', 'Mista']
+          : []
       );
       setCategoriasTexto(
         torneioParaAtualizar.categorias && torneioParaAtualizar.categorias.length > 0
           ? torneioParaAtualizar.categorias.join(', ')
-          : 'Iniciante, D, C, B, Open'
+          : ''
       );
       setValorInscricao(torneioParaAtualizar.valor_inscricao ?? '');
       setPremiacao(torneioParaAtualizar.premiacao ?? '');
       setLinkInscricao(torneioParaAtualizar.link_inscricao);
+      setPrazoInscricao(torneioParaAtualizar.prazo_inscricao?.slice(0, 10) ?? '');
       return;
     }
 
@@ -145,7 +144,7 @@ export function EnvioRapidoTorneioModal({
     if (parsed.link_inscricao) setLinkInscricao(parsed.link_inscricao);
 
     setAbaCaptura('formulario');
-    setAvisoInfo('Dados extraídos do texto! Confira os campos abaixo e publique em 1 clique.');
+    setAvisoInfo('Dados extraídos do texto. Confira, complete prazo/categorias/formatos e envie para conferência.');
   }
 
   async function handleLerUrlPublica() {
@@ -200,8 +199,8 @@ export function EnvioRapidoTorneioModal({
       setErro('Selecione o esporte do torneio.');
       return;
     }
-    if (!titulo.trim() || !dataInicio || !cidade.trim() || !linkInscricao.trim()) {
-      setErro('Preencha Nome do torneio, Cidade, Data de início e Link de inscrição.');
+    if (!titulo.trim() || !dataInicio || !prazoInscricao || !cidade.trim() || !estado || !localNome.trim() || !linkInscricao.trim() || modalidades.length === 0 || !categoriasTexto.trim() || contatoOrganizador.trim().length < 5 || !confirmacaoAberto) {
+      setErro('Preencha os dados reais: arena, cidade/UF, datas, prazo, formatos, categorias, contato e confirme que é aberto com inscrições abertas.');
       return;
     }
     const minDateD1 = getMinActiveDateSaoPauloISO();
@@ -227,11 +226,14 @@ export function EnvioRapidoTorneioModal({
           cidade: cidade.trim(),
           estado,
           local_nome: localNome.trim() || `${cidade.trim()} - ${estado}`,
-          modalidades: modalidades.length > 0 ? modalidades : ['Dupla Masculina', 'Dupla Feminina'],
-          categorias: categorias.length > 0 ? categorias : ['Iniciante', 'C', 'B', 'Open'],
+          modalidades,
+          categorias,
           valor_inscricao: valorInscricao.trim() || undefined,
           premiacao: premiacao.trim() || undefined,
           link_inscricao: linkInscricao.trim(),
+          prazo_inscricao: prazoInscricao,
+          contato_organizador: contatoOrganizador.trim(),
+          confirmacao_aberto: confirmacaoAberto,
         },
         torneioParaAtualizar?.id
       );
@@ -248,7 +250,7 @@ export function EnvioRapidoTorneioModal({
           'Este torneio já estava no calendário (dedupe_key) e teve as informações complementadas!'
         );
       } else {
-        setConcluidoMsg('Torneio publicado no calendário do Hub das Raquetes!');
+        setConcluidoMsg('Recebido para conferência. Depois de confirmado, o torneio entra no calendário.');
       }
 
       onSucesso?.();
@@ -256,11 +258,6 @@ export function EnvioRapidoTorneioModal({
       setEnviando(false);
     }
   }
-
-  const plataformasPrioritariasLabels = PENDING_PLATFORMS_CATALOG.map((p) => p.label);
-  const outrasPlataformas = PLATAFORMAS_INTEGRADAS.filter(
-    (p) => !plataformasPrioritariasLabels.includes(p)
-  );
 
   return (
     <div
@@ -440,32 +437,6 @@ export function EnvioRapidoTorneioModal({
                 </select>
               </div>
 
-              <div>
-                <label htmlFor="er-plataforma" className="block text-xs font-semibold text-[#D4D4D8]">
-                  Plataforma de origem *
-                </label>
-                <select
-                  id="er-plataforma"
-                  value={plataformaOrigem}
-                  onChange={(e) => setPlataformaOrigem(e.target.value)}
-                  className="mt-1 h-11 w-full rounded-xl border border-white/15 bg-[#0A0A0A] px-3 text-sm text-[#F8F7F4] focus:border-[#A3E635] focus:outline-none [&>option]:bg-[#141417]"
-                >
-                  <optgroup label="Plataformas Prioritárias (Apps / Híbridas)">
-                    {PENDING_PLATFORMS_CATALOG.map((p) => (
-                      <option key={p.slug} value={p.label}>
-                        {p.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label="Outras Plataformas">
-                    {outrasPlataformas.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </optgroup>
-                </select>
-              </div>
             </div>
 
             <div>
@@ -518,10 +489,12 @@ export function EnvioRapidoTorneioModal({
                 </label>
                 <select
                   id="er-uf"
+                  required
                   value={estado}
                   onChange={(e) => setEstado(e.target.value)}
                   className="mt-1 h-11 w-full rounded-xl border border-white/15 bg-[#0A0A0A] px-2.5 text-sm text-[#F8F7F4] focus:border-[#A3E635] focus:outline-none [&>option]:bg-[#141417]"
                 >
+                  <option value="" disabled>UF</option>
                   {ESTADOS_BRASIL.map((uf) => (
                     <option key={uf.uf} value={uf.uf}>
                       {uf.uf}
@@ -635,6 +608,21 @@ export function EnvioRapidoTorneioModal({
               </div>
             </div>
 
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="er-prazo" className="block text-xs font-semibold text-[#D4D4D8]">Prazo de inscrição *</label>
+                <input id="er-prazo" type="date" required max={dataInicio || undefined} value={prazoInscricao} onChange={(e) => setPrazoInscricao(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-white/15 bg-[#0A0A0A] px-3.5 text-sm text-[#F8F7F4] [color-scheme:dark] focus:border-[#A3E635] focus:outline-none" />
+              </div>
+              <div>
+                <label htmlFor="er-contato" className="block text-xs font-semibold text-[#D4D4D8]">Contato do organizador *</label>
+                <input id="er-contato" type="text" required value={contatoOrganizador} onChange={(e) => setContatoOrganizador(e.target.value)} placeholder="WhatsApp ou e-mail (só para conferência)" className="mt-1 h-11 w-full rounded-xl border border-white/15 bg-[#0A0A0A] px-3.5 text-sm text-[#F8F7F4] placeholder:text-white/35 focus:border-[#A3E635] focus:outline-none" />
+              </div>
+            </div>
+            <label className="flex items-start gap-2.5 text-sm text-[#D4D4D8]">
+              <input type="checkbox" required checked={confirmacaoAberto} onChange={(e) => setConfirmacaoAberto(e.target.checked)} className="mt-1 h-4 w-4 accent-[#A3E635]" />
+              Confirmo que é torneio aberto a qualquer atleta (não só sócios/membros/alunos) e que as inscrições estão abertas.
+            </label>
+
             <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-white/10 pt-4">
               <button
                 type="button"
@@ -653,7 +641,7 @@ export function EnvioRapidoTorneioModal({
                 ) : (
                   <Send className="h-4 w-4" />
                 )}
-                {modoCorrecao ? 'Salvar atualização' : 'Publicar torneio'}
+                {modoCorrecao ? 'Enviar correção' : 'Enviar para conferência'}
               </button>
             </div>
           </form>

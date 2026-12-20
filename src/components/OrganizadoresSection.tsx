@@ -1,17 +1,21 @@
-<<<<<<< HEAD
-import { ArrowUpRight, Mail, MessageCircle, Plus } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import {
+  ArrowUpRight,
+  CheckCircle2,
+  ChevronDown,
+  Loader2,
+  Mail,
+  MessageCircle,
+  Plus,
+  Send,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 interface OrganizadoresSectionProps {
   onEnviarTorneio?: () => void;
 }
-=======
-import { useState, type FormEvent } from 'react';
-import { ArrowUpRight, CheckCircle2, ChevronDown, Loader2, Mail, MessageCircle, Send } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 
 const DESTINO_EMAIL = 'ale.boica@outlook.com.br';
->>>>>>> 5cffb14d13fac125349c9f243421eb68ef1571f6
 
 const WHATSAPP_ORGANIZADOR = `https://wa.me/5511930911488?text=${encodeURIComponent(
   'Olá! Sou organizador/arena e quero divulgar gratuitamente um torneio no Hub das Raquetes.'
@@ -41,14 +45,11 @@ const BENEFICIOS_ARENA = [
   'Card padronizado com botão Chamar Dupla pronto para compartilhamento no WhatsApp.',
 ];
 
-<<<<<<< HEAD
-export function OrganizadoresSection({ onEnviarTorneio }: OrganizadoresSectionProps) {
-=======
 const inputCls =
   'h-12 w-full rounded-xl border border-white/15 bg-[#18181B]/85 px-4 text-base text-[#F8F7F4] placeholder:text-white/35 focus:border-[#A3E635] focus:outline-none sm:text-sm';
 const labelCls = 'block text-xs font-medium text-[#A1A1AA]';
 
-export function OrganizadoresSection() {
+export function OrganizadoresSection({ onEnviarTorneio }: OrganizadoresSectionProps) {
   const [formAberto, setFormAberto] = useState(false);
   const [nome, setNome] = useState('');
   const [contato, setContato] = useState('');
@@ -115,7 +116,6 @@ export function OrganizadoresSection() {
     }
   }
 
->>>>>>> 5cffb14d13fac125349c9f243421eb68ef1571f6
   return (
     <section
       id="organizadores"
@@ -147,7 +147,6 @@ export function OrganizadoresSection() {
           </ul>
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
-<<<<<<< HEAD
             {onEnviarTorneio && (
               <Button
                 type="button"
@@ -160,19 +159,6 @@ export function OrganizadoresSection() {
                 Enviar torneio (30s)
               </Button>
             )}
-
-            <a href={WHATSAPP_ORGANIZADOR} target="_blank" rel="noopener noreferrer">
-              <Button
-                variant="outline"
-                size="lg"
-                className="h-12 rounded-full border-white/20 bg-white/5 px-6 font-bold text-[#F8F7F4] hover:bg-white/12 hover:text-[#F8F7F4]"
-              >
-                <MessageCircle className="h-4 w-4 text-[#A3E635]" />
-                Enviar pelo WhatsApp
-                <ArrowUpRight className="h-4 w-4" />
-              </Button>
-            </a>
-=======
             <Button
               type="button"
               variant="lime"
@@ -185,7 +171,7 @@ export function OrganizadoresSection() {
               Enviar ou corrigir uma etapa
               <ChevronDown className={`h-4 w-4 transition-transform ${formAberto ? 'rotate-180' : ''}`} />
             </Button>
->>>>>>> 5cffb14d13fac125349c9f243421eb68ef1571f6
+
 
             <a
               href={EMAIL_ORGANIZADOR}
