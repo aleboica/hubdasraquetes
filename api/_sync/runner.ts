@@ -1,5 +1,4 @@
 import {
-  despublicarSemLocalizacao,
   limparTorneiosAntigos,
   registrarIngestionLog,
   registrarSyncLog,
@@ -176,18 +175,13 @@ export async function executarSincronizacaoCompleta(
     const f = fontesParaRodar[idx];
     try {
       const resultado = await f.executar();
-      const { inseridos, atualizados, duplicados, descartadosSemLocalizacao } =
-        await upsertTorneios(resultado.itens, {
-          ingestionMethod: 'api_feed',
-          verificationStatus: 'verified',
-          sourcePlatformOverride: f.slug,
-          naoInventarModalidades: f.naoInventarModalidades,
-        });
+      const { inseridos, atualizados, duplicados } = await upsertTorneios(resultado.itens, {
+        ingestionMethod: 'api_feed',
+        verificationStatus: 'verified',
+        sourcePlatformOverride: f.slug,
+        naoInventarModalidades: f.naoInventarModalidades,
+      });
       totalDuplicados += duplicados;
-      const notaLocalizacao =
-        descartadosSemLocalizacao > 0
-          ? ` ${descartadosSemLocalizacao} descartado(s) sem localização/data (vitais).`
-          : '';
 
       const summary: SyncSourceSummary = {
         fonte: f.nome,
@@ -197,9 +191,9 @@ export async function executarSincronizacaoCompleta(
         encerrados: 0,
         status: resultado.itens.length === 0 && !resultado.permitirZero ? 'parcial' : 'ok',
         detalhes:
-          (resultado.itens.length === 0 && !resultado.permitirZero
+          resultado.itens.length === 0 && !resultado.permitirZero
             ? `ALERTA: fonte retornou 0 torneios — verificar se o portal mudou ou bloqueou a leitura. ${resultado.detalhes}`
-            : resultado.detalhes) + notaLocalizacao,
+            : resultado.detalhes,
       };
       await Promise.all([
         registrarSyncLog(summary),
@@ -245,20 +239,6 @@ export async function executarSincronizacaoCompleta(
 
   // 2. Rotina obrigatória de limpeza automática D+1 (remove torneios com data_inicio < hoje + 1 em America/Sao_Paulo)
   const encerrados = await limparTorneiosAntigos();
-
-  // 2b. Localização e data são vitais: publicado sem cidade real/UF sai do
-  // site (rascunho). Depois da coleta, para a reextração corrigir antes.
-  // Na rodada só-LetzPlay não roda (frente separada).
-  if (opcoes.somente !== 'letzplay') {
-    try {
-      const semLocalizacao = await despublicarSemLocalizacao();
-      if (semLocalizacao > 0 && fontes[0]) {
-        fontes[0].detalhes += ` ${semLocalizacao} torneio(s) sem localização real saíram do site (rascunho).`;
-      }
-    } catch (err) {
-      console.warn('[Hub das Raquetes] despublicarSemLocalizacao falhou:', err);
-    }
-  }
   if (fontes[0]) {
     fontes[0].encerrados = encerrados;
   }
@@ -278,6 +258,24 @@ export async function executarSincronizacaoCompleta(
     skipped_duplicates: totalDuplicados,
     details: `Sync matinal D+1 (>= ${minDateD1} BRT): +${totalInseridos} novos, ~${totalAtualizados} atualizados, =${totalDuplicados} duplicatas ignoradas, -${encerrados} expirados removidos.`,
   });
+
+  console.log(
+    '[sync-geral] ' +
+      JSON.stringify({
+        total_encontrados: totalEncontrados,
+        total_inseridos: totalInseridos,
+        total_atualizados: totalAtualizados,
+        encerrados,
+        fontes: fontes.map((f) => ({
+          fonte: f.fonte,
+          encontrados: f.encontrados,
+          inseridos: f.inseridos,
+          atualizados: f.atualizados,
+          status: f.status,
+          detalhes: f.detalhes.slice(0, 220),
+        })),
+      })
+  );
 
   return {
     executado_em: new Date().toISOString(),
