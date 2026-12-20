@@ -195,6 +195,7 @@ export async function executarSincronizacaoCompleta(
             ? `ALERTA: fonte retornou 0 torneios — verificar se o portal mudou ou bloqueou a leitura. ${resultado.detalhes}`
             : resultado.detalhes,
       };
+      console.log('[sync-fonte] ' + JSON.stringify(summary));
       await Promise.all([
         registrarSyncLog(summary),
         registrarIngestionLog({
@@ -220,6 +221,7 @@ export async function executarSincronizacaoCompleta(
         status: 'erro',
         detalhes: msg,
       };
+      console.log('[sync-fonte] ' + JSON.stringify(summary));
       await Promise.all([
         registrarSyncLog(summary),
         registrarIngestionLog({

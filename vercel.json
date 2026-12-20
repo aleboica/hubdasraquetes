@@ -2,7 +2,7 @@
   "crons": [
     {
       "path": "/api/sync-torneios",
-      "schedule": "29 22 * * *"
+      "schedule": "41 22 * * *"
     },
     {
       "path": "/api/sync-torneios?fonte=letzplay",
