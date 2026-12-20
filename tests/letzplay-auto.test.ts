@@ -56,7 +56,8 @@ describe('LetzPlay automático — hubs públicos', () => {
       <a href="/CBBT/tourneys/111"><img alt="Open Beach Tennis Futuro - Campinas / SP"></a><p>10 Categorias · 10 em andamento</p>
       <a href="/CBBT/tourneys/222"><img alt="Open Beach Tennis Começado"></a><p>10 Categorias · 10 em andamento</p>
       <a href="/CBBT/tourneys/333"><img alt="Interno Beach Tennis Sócios"></a><p>5 Categorias · 5 em andamento</p>
-      <a href="/CBBT/tourneys/444"><img alt="Open Beach Tennis Encerrado"></a><p>5 Categorias · 0 em andamento</p>`;
+      <a href="/CBBT/tourneys/444"><img alt="Open Beach Tennis Encerrado"></a><p>5 Categorias · 0 em andamento</p>
+      <a href="/CBBT/tourneys/555"><img alt="Open Beach Tennis Sem Local"></a><p>5 Categorias · 5 em andamento</p>`;
     const paginas: Record<string, string> = {
       'https://letzplay.me/CBBT/tourneys': hubHtml,
       'https://letzplay.me/CBBT/tourneys/111': detalheHtml(
@@ -71,6 +72,10 @@ describe('LetzPlay automático — hubs públicos', () => {
       'https://letzplay.me/CBBT/tourneys/333': detalheHtml(
         'Interno Beach Tennis Sócios',
         '<p>Torneio exclusivo para sócios. Inscrições até 10/jan e Jogos de 17/jan até 19/jan</p>'
+      ),
+      'https://letzplay.me/CBBT/tourneys/555': detalheHtml(
+        'Open Beach Tennis Sem Local',
+        '<p>Inscrições até 10/jan e Jogos de 17/jan até 19/jan</p>'
       ),
     };
     const fetchImpl = (async (url: string) => {
@@ -94,7 +99,12 @@ describe('LetzPlay automático — hubs públicos', () => {
     assert.equal(itens[0].data_inicio, '2027-01-17');
     assert.equal(itens[0].prazo_inscricao, '2027-01-10');
     assert.equal(itens[0].cidade, 'Campinas');
+    assert.equal(itens[0].estado, 'SP');
+    assert.equal(itens[0].local_nome, 'Campinas - SP');
+    assert.deepEqual(itens[0].modalidades, []);
+    assert.equal(itens[0].descricao, null);
     assert.match(detalhes, /1 fechados para membros/);
+    assert.match(detalhes, /1 sem cidade\/UF/);
   });
 
   it('falha alto quando nenhum hub responde (nada de zero silencioso)', async () => {

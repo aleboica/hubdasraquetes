@@ -12,7 +12,7 @@ import { coletarTorneiosPlaytomic, coletarTorneiosSportScore } from './sources/m
 import { coletarTorneiosPlacar } from './sources/placar.js';
 import { coletarTorneiosCsvFeeds } from './sources/csvFeed.js';
 import { coletarTorneiosItfBeachTennis } from './sources/itfBeachTennis.js';
-import { coletarTorneiosLetzPlayAuto, HUBS_CONHECIDOS_LETZPLAY } from './sources/letzPlayAuto.js';
+import { coletarTorneiosLetzPlayAuto } from './sources/letzPlayAuto.js';
 import { coletarTorneiosFip, coletarTorneiosItfWorldTennis, coletarTorneiosTournify } from './sources/internacionais.js';
 import { coletarTorneiosOTicketPlay } from './sources/oticketPlay.js';
 import { coletarTorneiosPickleballIntegrado } from './sources/pickleballIntegrado.js';
@@ -147,7 +147,10 @@ export async function executarSincronizacaoCompleta(
   const fonteLetzPlay: FonteColeta = {
     nome: 'LetzPlay (hubs públicos)',
     slug: 'letzplay',
-    executar: () => coletarTorneiosLetzPlayAuto({ hubs: HUBS_CONHECIDOS_LETZPLAY }),
+    naoInventarModalidades: true,
+    // Rotação diária de hubs (padrão restaurado): ler todos os hubs numa
+    // rodada estourou os 60s da função e multiplicou os 403 em 20/12.
+    executar: () => coletarTorneiosLetzPlayAuto(),
   };
 
   if (process.env.SYNC_CSV_URLS && process.env.SYNC_CSV_URLS.trim().length > 0) {
@@ -249,25 +252,6 @@ export async function executarSincronizacaoCompleta(
     skipped_duplicates: totalDuplicados,
     details: `Sync matinal D+1 (>= ${minDateD1} BRT): +${totalInseridos} novos, ~${totalAtualizados} atualizados, =${totalDuplicados} duplicatas ignoradas, -${encerrados} expirados removidos.`,
   });
-
-  // Resumo visível nos logs da Vercel (medição por fonte sem abrir o painel).
-  console.log(
-    '[sync-geral] ' +
-      JSON.stringify({
-        total_encontrados: totalEncontrados,
-        total_inseridos: totalInseridos,
-        total_atualizados: totalAtualizados,
-        encerrados,
-        fontes: fontes.map((f) => ({
-          fonte: f.fonte,
-          encontrados: f.encontrados,
-          inseridos: f.inseridos,
-          atualizados: f.atualizados,
-          status: f.status,
-          detalhes: f.detalhes.slice(0, 220),
-        })),
-      })
-  );
 
   return {
     executado_em: new Date().toISOString(),

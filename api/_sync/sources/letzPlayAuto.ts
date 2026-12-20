@@ -21,7 +21,16 @@ import { inferirEsporteLetzPlay } from './letzPlay.js';
  * Para não martelar o portal nem estourar o tempo da função: hubs conhecidos
  * em rotação diária (cada hub é revisitado a cada poucos dias), página 1 da
  * listagem, detalhe só de torneio com categorias em andamento (inscrição
- * aberta), concorrência baixa e pausa entre lotes.
+ * aberta), concorrência 2 e pausa entre lotes. Nunca ler todos os hubs numa
+ * rodada só: a expansão de 20/12 estourou os 60s da função (sem log) e
+ * multiplicou os 403. Orçamento de tempo interno garante que a rodada
+ * sempre termina e grava o log com os números medidos.
+ *
+ * Regras do Hub: só torneio futuro, aberto ao público e com inscrição
+ * aberta comprovada (categorias em andamento ou prazo futuro); localização
+ * (cidade/UF reais da página) e data são obrigatórias — sem cidade/UF o
+ * torneio é descartado, nunca entra com "A confirmar"/"BR" nem com marca
+ * da fonte no local/descrição. Categoria/modalidade podem faltar (vazias).
  */
 
 const USER_AGENT =
@@ -158,7 +167,7 @@ async function fetchHtml(
   url: string,
   fetchImpl: typeof fetch,
   timeoutMs = 9000
-): Promise<string | null> {
+): Promise<{ html: string | null; status: number }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -166,10 +175,10 @@ async function fetchHtml(
       headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,application/xhtml+xml' },
       signal: controller.signal,
     });
-    if (!res.ok) return null;
-    return await res.text();
+    if (!res.ok) return { html: null, status: res.status };
+    return { html: await res.text(), status: res.status };
   } catch {
-    return null;
+    return { html: null, status: 0 };
   } finally {
     clearTimeout(timer);
   }
@@ -179,17 +188,23 @@ async function emLotes<T, R>(
   itens: T[],
   concorrencia: number,
   pausaMs: number,
-  fn: (item: T) => Promise<R>
-): Promise<R[]> {
+  fn: (item: T) => Promise<R>,
+  prazoFinalMs?: number
+): Promise<{ resultados: R[]; pulados: number }> {
   const resultados: R[] = [];
+  let pulados = 0;
   for (let i = 0; i < itens.length; i += concorrencia) {
+    if (prazoFinalMs !== undefined && Date.now() > prazoFinalMs) {
+      pulados = itens.length - i;
+      break;
+    }
     const lote = itens.slice(i, i + concorrencia);
     resultados.push(...(await Promise.all(lote.map(fn))));
     if (pausaMs > 0 && i + concorrencia < itens.length) {
       await new Promise((r) => setTimeout(r, pausaMs));
     }
   }
-  return resultados;
+  return { resultados, pulados };
 }
 
 export interface OpcoesColetaLetzPlay {
@@ -198,6 +213,8 @@ export interface OpcoesColetaLetzPlay {
   hubs?: string[];
   maxDetalhes?: number;
   pausaMs?: number;
+  /** Orçamento total da coleta; o restante fica para gravar log/upsert. */
+  orcamentoMs?: number;
 }
 
 export async function coletarTorneiosLetzPlayAuto(
@@ -206,29 +223,36 @@ export async function coletarTorneiosLetzPlayAuto(
   const fetchImpl = opcoes.fetchImpl ?? fetch;
   const hoje = opcoes.hojeISO ?? getTodayISO();
   const hubs = opcoes.hubs ?? hubsDoDia(hoje);
-  const maxDetalhes = opcoes.maxDetalhes ?? 48;
-  const pausaMs = opcoes.pausaMs ?? 250;
+  const maxDetalhes = opcoes.maxDetalhes ?? 36;
+  const pausaMs = opcoes.pausaMs ?? 500;
+  const inicioMs = Date.now();
+  const prazoFinalMs = inicioMs + (opcoes.orcamentoMs ?? 42000);
 
   let hubsOk = 0;
   let hubsFalha = 0;
+  let hubsBloqueados = 0;
+  let linksExtraidos = 0;
   const hubsLidos: string[] = [];
   const candidatos = new Map<string, LinkTorneioLetzPlay>();
 
-  await emLotes(hubs, 4, pausaMs, async (hub) => {
-    const html = await fetchHtml(`https://letzplay.me/${hub}/tourneys`, fetchImpl);
+  const rodadaHubs = await emLotes(hubs, 2, pausaMs, async (hub) => {
+    const { html, status } = await fetchHtml(`https://letzplay.me/${hub}/tourneys`, fetchImpl);
     if (!html) {
       hubsFalha += 1;
+      if (status === 403 || status === 429) hubsBloqueados += 1;
       return;
     }
     hubsOk += 1;
     hubsLidos.push(hub);
-    for (const link of extrairLinksTorneiosHub(html)) {
+    const links = extrairLinksTorneiosHub(html);
+    linksExtraidos += links.length;
+    for (const link of links) {
       // Só detalhe de torneio com categoria em andamento (inscrição aberta);
       // card sem essa informação também é tentado, o detalhe decide.
       if (link.categoriasAbertas === 0) continue;
       if (!candidatos.has(link.id)) candidatos.set(link.id, link);
     }
-  });
+  }, prazoFinalMs);
 
   if (hubsOk === 0) {
     throw new Error(
@@ -236,19 +260,27 @@ export async function coletarTorneiosLetzPlayAuto(
     );
   }
 
-  const listaCandidatos = Array.from(candidatos.values()).slice(0, maxDetalhes);
+  const listaCandidatos = Array.from(candidatos.values())
+    .sort((a, b) => (b.categoriasAbertas ?? 0) - (a.categoriasAbertas ?? 0))
+    .slice(0, maxDetalhes);
   const itens: TorneioNormalizado[] = [];
   let fechadosMembros = 0;
   let jaComecados = 0;
   let semEsporte = 0;
+  let semLocal = 0;
+  let semInscricaoAberta = 0;
   let detalhesFalha = 0;
+  let detalhesBloqueados = 0;
+  let detalhesLidos = 0;
 
-  await emLotes(listaCandidatos, 4, pausaMs, async (link) => {
-    const html = await fetchHtml(link.url.replace('https://letzplay.me/', 'https://embed.letzplay.me/'), fetchImpl);
+  const rodadaDetalhes = await emLotes(listaCandidatos, 2, pausaMs, async (link) => {
+    const { html, status } = await fetchHtml(link.url, fetchImpl);
     if (!html) {
       detalhesFalha += 1;
+      if (status === 403 || status === 429) detalhesBloqueados += 1;
       return;
     }
+    detalhesLidos += 1;
     const texto = stripHtml(html);
     if (torneioFechadoParaMembros(texto)) {
       fechadosMembros += 1;
@@ -266,6 +298,17 @@ export async function coletarTorneiosLetzPlayAuto(
       jaComecados += 1;
       return;
     }
+    // Inscrição aberta precisa estar comprovada: categorias em andamento
+    // no card ou prazo futuro no detalhe. Sem prova, não entra.
+    if (!((link.categoriasAbertas ?? 0) > 0 || (prazo !== null && prazo >= hoje))) {
+      semInscricaoAberta += 1;
+      return;
+    }
+    // Localização é vital: cidade/UF reais da página ou descarta.
+    if (!raw.cidade || !raw.estado) {
+      semLocal += 1;
+      return;
+    }
     const esporte = inferirEsporteLetzPlay(raw.titulo, link.slug);
     if (!esporte) {
       semEsporte += 1;
@@ -278,35 +321,37 @@ export async function coletarTorneiosLetzPlayAuto(
       data_inicio: raw.data_inicio,
       data_fim: raw.data_fim,
       prazo_inscricao: prazo,
-      cidade: raw.cidade ?? 'A confirmar',
-      estado: raw.estado ?? 'BR',
-      local_nome:
-        raw.cidade && raw.estado
-          ? `${raw.cidade} - ${raw.estado}`
-          : `Hub ${link.slug} · LetzPlay`,
+      cidade: raw.cidade,
+      estado: raw.estado,
+      local_nome: `${raw.cidade} - ${raw.estado}`,
       endereco: null,
       categorias: [],
-      modalidades:
-        esporte === 'Tênis'
-          ? ['Simples Masculino', 'Simples Feminino', 'Duplas']
-          : ['Duplas Masculina', 'Duplas Feminina', 'Duplas Mista'],
+      modalidades: [],
       plataforma_origem: 'LetzPlay',
       link_inscricao: link.url,
       valor_inscricao: null,
       premiacao: null,
-      descricao: `Torneio público LetzPlay (${link.slug}).`,
+      descricao: null,
       imagem_url: null,
     });
-  });
+  }, prazoFinalMs);
 
   const detalhes =
     `LetzPlay automático: ${hubsOk}/${hubs.length} hubs públicos lidos hoje ` +
-    `(${hubsFalha} sem resposta), ${candidatos.size} torneios com inscrição aberta candidatos, ` +
-    `${listaCandidatos.length} páginas de detalhe lidas (${detalhesFalha} falhas), ` +
-    `${itens.length} torneios futuros abertos ao público; ` +
+    `(${hubsFalha} sem resposta, ${hubsBloqueados} bloqueios 403/429, ` +
+    `${rodadaHubs.pulados} pulados por orçamento de tempo), ` +
+    `${linksExtraidos} links de torneio nas listagens, ` +
+    `${candidatos.size} candidatos com inscrição aberta, ` +
+    `${detalhesLidos}/${listaCandidatos.length} páginas de detalhe lidas ` +
+    `(${detalhesFalha} falhas, ${detalhesBloqueados} bloqueios 403/429, ` +
+    `${rodadaDetalhes.pulados} pulados por orçamento de tempo), ` +
+    `${itens.length} torneios futuros abertos ao público com cidade/UF; ` +
     `descartados: ${jaComecados} já começados/prazo vencido, ${fechadosMembros} fechados para membros, ` +
+    `${semLocal} sem cidade/UF na página, ${semInscricaoAberta} sem inscrição aberta comprovada, ` +
+    `${semEsporte} sem esporte identificável. ` +
     `hubs lidos: ${hubsLidos.join(', ')}. ` +
-    `${semEsporte} sem modalidade identificável. Hubs em rotação diária (${HUBS_CONHECIDOS_LETZPLAY.length} conhecidos).`;
+    `Rotação diária (${HUBS_CONHECIDOS_LETZPLAY.length} hubs conhecidos), ` +
+    `concorrência 2, pausa ${pausaMs}ms, ${Math.round((Date.now() - inicioMs) / 1000)}s de coleta.`;
 
   return { itens, detalhes };
 }
