@@ -29,8 +29,51 @@ export function validarUrlPublica(raw: string): URL | null {
   return url;
 }
 
+const PADRAO_IMAGEM_GENERICA =
+  /(logo|logotipo|default|padrao|placeholder|share|sharing|social[-_]?card|brand|favicon|icon|avatar|sem[-_]?imagem|no[-_]?image|generic|generica|og[-_]?image|meta[-_]?image|thumb[-_]?default|letzplay|tenis[-_]?integrado|oticket|sympla|ticket[-_]?sports|tournify|grippo|rankedin)/i;
+
+/**
+ * Imagem genérica de plataforma (logo do portal, og:image padrão,
+ * placeholder de compartilhamento) não serve para a vitrine: melhor a
+ * foto da modalidade. Só passa imagem que parece ser do evento —
+ * nome de arquivo sem cara de logo/default e, quando o portal declara
+ * dimensões, tamanho de foto (não de logo).
+ */
+export function imagemGenerica(
+  url: URL,
+  largura?: number | null,
+  altura?: number | null
+): boolean {
+  const caminho = decodeURIComponent(url.pathname).toLowerCase();
+  const arquivo = caminho.split('/').filter(Boolean).pop() ?? '';
+  if (PADRAO_IMAGEM_GENERICA.test(arquivo)) return true;
+  if (/(^|\/)(logos?|brand|icons?|favicons?|avatars?)(\/|$)/.test(caminho)) return true;
+  if (largura != null && largura > 0 && largura < 600) return true;
+  if (altura != null && altura > 0 && altura < 300) return true;
+  if (
+    largura != null &&
+    altura != null &&
+    largura > 0 &&
+    Math.abs(largura - altura) <= 4 &&
+    largura <= 512
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function extrairImagemOg(html: string, base: URL): string | null {
   const metas = html.match(/<meta[^>]+>/gi) ?? [];
+  const dimensao = (propriedade: string): number | null => {
+    for (const meta of metas) {
+      if (!new RegExp(`property\\s*=\\s*["']${propriedade}["']`, 'i').test(meta)) continue;
+      const valor = Number(meta.match(/content\s*=\s*["'](\d+)["']/i)?.[1]);
+      if (Number.isFinite(valor) && valor > 0) return valor;
+    }
+    return null;
+  };
+  const largura = dimensao('og:image:width');
+  const altura = dimensao('og:image:height');
   for (const meta of metas) {
     const ehOg =
       /property\s*=\s*["']og:image(?::url)?["']/i.test(meta) ||
@@ -40,7 +83,9 @@ export function extrairImagemOg(html: string, base: URL): string | null {
     if (!conteudo) continue;
     try {
       const resolvida = new URL(conteudo.replace(/&amp;/g, '&'), base);
-      if (validarUrlPublica(resolvida.toString())) return resolvida.toString();
+      if (!validarUrlPublica(resolvida.toString())) continue;
+      if (imagemGenerica(resolvida, largura, altura)) continue;
+      return resolvida.toString();
     } catch {
       // segue para a próxima meta
     }
