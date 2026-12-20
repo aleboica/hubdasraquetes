@@ -1,5 +1,5 @@
 import { getSql } from './_sync/db.js';
-import { auditarPublicados, type RegistroLimpeza } from './_sync/limpezaFontes.js';
+import { auditarPublicados, planejarLimpeza, type RegistroLimpeza } from './_sync/limpezaFontes.js';
 
 // Auditoria pública só de contadores (sem títulos nem dados pessoais):
 // quantos torneios publicados vigentes, quantos sem localização real/data,
@@ -25,7 +25,23 @@ export async function GET(): Promise<Response> {
       ORDER BY created_at DESC LIMIT 3
     `) as unknown as { created_at: string; details: string | null }[];
     return Response.json(
-      { ok: true, auditoria: auditarPublicados(rows), ultimosSyncs: logs },
+      {
+        ok: true,
+        auditoria: auditarPublicados(rows),
+        planosLimpeza: (() => {
+          const planos = rows
+            .map((r) => planejarLimpeza(r))
+            .filter((p): p is NonNullable<typeof p> => p !== null);
+          const porFonte: Record<string, number> = {};
+          const despublicarPorFonte: Record<string, number> = {};
+          for (const p of planos) {
+            porFonte[p.fonte] = (porFonte[p.fonte] ?? 0) + 1;
+            if (p.despublicar) despublicarPorFonte[p.fonte] = (despublicarPorFonte[p.fonte] ?? 0) + 1;
+          }
+          return { total: planos.length, porFonte, despublicarPorFonte };
+        })(),
+        ultimosSyncs: logs,
+      },
       { status: 200, headers: { 'Cache-Control': 'no-store' } }
     );
   } catch (err) {
