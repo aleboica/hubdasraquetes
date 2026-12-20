@@ -241,31 +241,35 @@ export async function coletarTorneiosLetzPlayAuto(
   const candidatos = new Map<string, LinkTorneioLetzPlay>();
 
   const rodadaHubs = await emLotes(hubs, 2, pausaMs, async (hub) => {
-    const { html, status } = await fetchHtml(`https://letzplay.me/${hub}/tourneys`, fetchImpl);
-    if (!html) {
-      hubsFalha += 1;
-      if (status === 403 || status === 429) hubsBloqueados += 1;
-      return;
-    }
-    hubsOk += 1;
-    hubsLidos.push(hub);
-    let links = extrairLinksTorneiosHub(html);
-    if (links.length === 0) {
-      hubsSemLinks += 1;
-      const lower = html.toLowerCase();
-      if (lower.includes('realizar o login') || lower.includes('sign in')) paginasLogin += 1;
-      if (lower.includes('just a moment') || lower.includes('challenge') || lower.includes('cf-chl')) {
-        paginasChallenge += 1;
+    // Medido em 20/12 23h23 UTC: a listagem principal responde 200 com
+    // tela de login/challenge e 0 links; a listagem embed (feita para
+    // incorporação em sites de terceiros) trouxe os links (6/7 hubs).
+    // Embed primeiro; principal só como reserva se o embed falhar.
+    embedTentados += 1;
+    const embed = await fetchHtml(`https://embed.letzplay.me/${hub}/tourneys`, fetchImpl);
+    let links = embed.html ? extrairLinksTorneiosHub(embed.html) : [];
+    if (links.length > 0) {
+      embedOk += 1;
+      hubsOk += 1;
+      hubsLidos.push(hub);
+    } else {
+      const { html, status } = await fetchHtml(`https://letzplay.me/${hub}/tourneys`, fetchImpl);
+      if (!html) {
+        hubsFalha += 1;
+        if (status === 403 || status === 429 || embed.status === 403 || embed.status === 429) {
+          hubsBloqueados += 1;
+        }
+        return;
       }
-      // Listagem principal sem links (JS/login): tenta a listagem embed,
-      // feita para ser incorporada em sites de terceiros, uma vez por hub.
-      embedTentados += 1;
-      const embed = await fetchHtml(`https://embed.letzplay.me/${hub}/tourneys`, fetchImpl);
-      if (embed.html) {
-        const linksEmbed = extrairLinksTorneiosHub(embed.html);
-        if (linksEmbed.length > 0) {
-          embedOk += 1;
-          links = linksEmbed;
+      hubsOk += 1;
+      hubsLidos.push(hub);
+      links = extrairLinksTorneiosHub(html);
+      if (links.length === 0) {
+        hubsSemLinks += 1;
+        const lower = html.toLowerCase();
+        if (lower.includes('realizar o login') || lower.includes('sign in')) paginasLogin += 1;
+        if (lower.includes('just a moment') || lower.includes('challenge') || lower.includes('cf-chl')) {
+          paginasChallenge += 1;
         }
       }
     }
@@ -298,7 +302,16 @@ export async function coletarTorneiosLetzPlayAuto(
   let detalhesLidos = 0;
 
   const rodadaDetalhes = await emLotes(listaCandidatos, 2, pausaMs, async (link) => {
-    const { html, status } = await fetchHtml(link.url, fetchImpl);
+    // Detalhe principal bloqueou 17/17 em 20/12 23h23 UTC; embed primeiro.
+    let { html, status } = await fetchHtml(
+      link.url.replace('https://letzplay.me/', 'https://embed.letzplay.me/'),
+      fetchImpl
+    );
+    if (!html) {
+      const reserva = await fetchHtml(link.url, fetchImpl);
+      html = reserva.html;
+      status = reserva.status;
+    }
     if (!html) {
       detalhesFalha += 1;
       if (status === 403 || status === 429) detalhesBloqueados += 1;
