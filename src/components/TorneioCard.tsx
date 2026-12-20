@@ -20,10 +20,7 @@ import {
   trackWhatsAppShare,
 } from '@/lib/torneios';
 import { cn, sanitizeExternalUrl } from '@/lib/utils';
-import {
-  formatPlatformDisplayBadge,
-  isNonAutoReadableTournament,
-} from '@/services/ingestion';
+import { isNonAutoReadableTournament } from '@/services/ingestion';
 import { fotoDoTorneio } from '@/lib/fotos-esporte';
 
 interface TorneioCardProps {
@@ -130,7 +127,6 @@ export function TorneioCard({
   const estilo = ESPORTE_ESTILOS[torneio.esporte] ?? ESPORTE_ESTILOS['Beach Tennis'];
   const safeInscricaoUrl = sanitizeExternalUrl(torneio.link_inscricao);
   const whatsAppUrl = buildWhatsAppShareUrl(torneio);
-  const platformLabel = formatPlatformDisplayBadge(torneio.plataforma_origem);
   const permiteCorrecaoRapida = isNonAutoReadableTournament(torneio);
 
   const dataFimRef = torneio.data_fim || torneio.data_inicio;
@@ -361,13 +357,8 @@ export function TorneioCard({
 
       {/* Rodapé do Card */}
       <div className="relative z-10 mt-auto border-t border-white/10 bg-[#0A0A0A]/80 px-5 py-4">
-<<<<<<< HEAD
-        <div className="mb-3 flex items-center justify-between gap-2 text-xs">
-          <span className="inline-flex items-center gap-1.5 truncate rounded-full border border-white/12 bg-white/[0.04] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#D4D4D8]">
-            Via <strong className="font-semibold text-[#A3E635]">{platformLabel}</strong>
-          </span>
-
-          {!previewMode && permiteCorrecaoRapida && onRequestUpdate && (
+        {!previewMode && permiteCorrecaoRapida && onRequestUpdate && (
+          <div className="mb-3 flex items-center justify-end">
             <button
               type="button"
               onClick={() => onRequestUpdate(torneio)}
@@ -377,11 +368,9 @@ export function TorneioCard({
               <PencilLine className="h-3 w-3" />
               Atualizar info
             </button>
-          )}
-        </div>
+          </div>
+        )}
 
-=======
->>>>>>> 5cffb14d13fac125349c9f243421eb68ef1571f6
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <a
             href={whatsAppUrl}
