@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as cheerio from 'cheerio';
-import { getTodayISO, normalizarUFEstrita } from './normalizer.js';
+import { getTodayISO, normalizarUFEstrita, stripHtml } from './normalizer.js';
 import { extrairDatasJogosDe } from './sources/letzPlay.js';
 
 export interface TorneioLetzPlayRawItem {
@@ -170,7 +170,7 @@ function extrairPeriodoTodasCategorias(
   $: cheerio.CheerioAPI,
   hojeISO: string
 ): { dataRaw: string; dataInicio: string; dataFim: string } | null {
-  const textoCompleto = $('body').text();
+  const textoCompleto = stripHtml($.html());
 
   // Usa ano explícito do cabeçalho "Início dos jogos: DD/MM/YYYY" apenas como referência de ano
   const anoMatch = textoCompleto.match(
@@ -221,7 +221,8 @@ function isPaginaDetalheTorneio($: cheerio.CheerioAPI): boolean {
  */
 export function extrairTorneiosDeHtmlLetzPlay(
   html: string,
-  hojeISO = getTodayISO()
+  hojeISO = getTodayISO(),
+  linkFallback?: string
 ): TorneioLetzPlayRawItem[] {
   const $ = cheerio.load(html);
   const porChave = new Map<string, TorneioLetzPlayRawItem>();
@@ -234,6 +235,7 @@ export function extrairTorneiosDeHtmlLetzPlay(
         .get()
         .find((h) => Boolean(normalizarLinkTorneio(h))) ||
       $('form[action*="/tourneys/"]').first().attr('action') ||
+      linkFallback ||
       '';
 
     const infoLink = normalizarLinkTorneio(hrefLink);

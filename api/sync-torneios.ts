@@ -1,6 +1,8 @@
 import { timingSafeEqual } from 'node:crypto';
 import { executarSincronizacaoCompleta } from './_sync/runner.js';
 
+export const maxDuration = 60;
+
 function tokensIguais(a: string, b: string): boolean {
   const bufA = Buffer.from(a);
   const bufB = Buffer.from(b);
@@ -28,7 +30,8 @@ async function handleSync(request: Request): Promise<Response> {
   }
 
   try {
-    const report = await executarSincronizacaoCompleta();
+    const fonte = new URL(request.url).searchParams.get('fonte') ?? undefined;
+    const report = await executarSincronizacaoCompleta({ somente: fonte });
     return Response.json({ ok: true, ...report }, { status: 200 });
   } catch (err) {
     return Response.json(

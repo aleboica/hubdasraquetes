@@ -16,7 +16,7 @@ export interface PlataformaInfo {
 }
 
 export const DIRETORIO_PLATAFORMAS: PlataformaInfo[] = [
-  // 1. SINCRONIZAÇÃO AUTOMÁTICA DIÁRIA (8 fontes oficiais)
+  // 1. SINCRONIZAÇÃO AUTOMÁTICA DIÁRIA (9 fontes oficiais)
   {
     id: 'tenis-integrado',
     nome: 'Tênis Integrado (CBT)',
@@ -111,10 +111,10 @@ export const DIRETORIO_PLATAFORMAS: PlataformaInfo[] = [
     id: 'letzplay',
     nome: 'LetzPlay',
     chavesBanco: ['LetzPlay'],
-    modo: 'acesso_direto',
-    esportes: ['Beach Tennis', 'Padel', 'Tênis'],
+    modo: 'sync_diario',
+    esportes: ['Beach Tennis', 'Padel', 'Tênis', 'Pickleball'],
     regiao: 'Todo o Brasil (por arena)',
-    resumo: 'Usa páginas individuais por arena e bloqueia leitura automática; etapas via Ranking BT e curadoria já aparecem no calendário.',
+    resumo: 'Hubs públicos de federações, circuitos e arenas sincronizados diariamente em rotação; só torneios abertos ao público.',
     urlOficial: 'https://letzplay.me/',
     rotuloLink: 'Buscar no LetzPlay',
   },
@@ -197,8 +197,8 @@ export const DIRETORIO_PLATAFORMAS: PlataformaInfo[] = [
   },
   {
     id: 'grippo-boraproplay',
-    nome: 'Grippo & Bora Pro Play',
-    chavesBanco: ['Grippo', 'Bora Pro Play'],
+    nome: 'Gripo & Bora Pro Play',
+    chavesBanco: ['Gripo', 'Grippo', 'Bora Pro Play'],
     modo: 'acesso_direto',
     esportes: ['Beach Tennis', 'Padel', 'Tênis'],
     regiao: 'Arenas parceiras no Brasil',

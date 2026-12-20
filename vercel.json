@@ -3,9 +3,16 @@
     {
       "path": "/api/sync-torneios",
       "schedule": "0 9 * * *"
+    },
+    {
+      "path": "/api/sync-torneios?fonte=letzplay",
+      "schedule": "20 9 * * *"
     }
   ],
   "rewrites": [
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
+    }
   ]
 }

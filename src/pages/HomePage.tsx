@@ -467,6 +467,7 @@ export default function HomePage() {
       Pickleball: 0,
     };
     const porPlataforma: Record<string, number> = {};
+    const porEstado: Record<string, number> = {};
     const porRegiaoSP: Record<Exclude<RegiaoSPFiltro, ''>, number> = {
       capital: 0,
       'litoral-norte': 0,
@@ -481,12 +482,19 @@ export default function HomePage() {
         porEsporte[t.esporte] += 1;
       }
       porPlataforma[t.plataforma_origem] = (porPlataforma[t.plataforma_origem] ?? 0) + 1;
+      // Contador por estado respeita a modalidade selecionada, na mesma
+      // regra da lista (só torneio que ainda vai começar, inscrição aberta).
+      if (esporteFiltro === 'Todos' || t.esporte === esporteFiltro) {
+        const uf = (t.estado || '').toUpperCase();
+        if (uf) porEstado[uf] = (porEstado[uf] ?? 0) + 1;
+      }
     }
 
     return {
       totalAtivos: ativos.length,
       proximos7: proximos7.length,
       porEsporte,
+      porEstado,
       porRegiaoSP,
       porPlataforma,
       cidadesLista: Array.from(cidadesFiltradasSet).sort((a, b) => a.localeCompare(b, 'pt-BR')),
@@ -498,7 +506,7 @@ export default function HomePage() {
         return a.localeCompare(b, 'pt-BR');
       }),
     };
-  }, [torneios, estadoFiltro]);
+  }, [torneios, estadoFiltro, esporteFiltro]);
 
   // Destaque da semana: torneio da capital ou da Grande SP que ainda
   // vai começar, escolhido deterministicamente pela semana ISO (mesmo
@@ -1060,18 +1068,25 @@ export default function HomePage() {
                     onChange={(e) => handleSelecionarEstado(e.target.value)}
                     className="w-full appearance-none bg-transparent pr-6 text-sm font-medium text-[#F8F7F4] focus:outline-none cursor-pointer [&>option]:bg-[#18181B] [&>option]:text-[#F8F7F4]"
                   >
-                    <option value="SP">SP — São Paulo</option>
-                    <option value="">Todos os estados</option>
-                    {metricas.estadosLista
-                      .filter((uf) => uf.toUpperCase() !== ESTADO_PADRAO)
-                      .map((uf) => {
-                        const nomeEst = NOME_ESTADO_POR_UF.get(uf.toUpperCase());
-                        return (
-                          <option key={uf} value={uf}>
-                            {nomeEst ? `${uf} — ${nomeEst}` : uf}
-                          </option>
-                        );
-                      })}
+                    <option value="SP">
+                      SP — São Paulo ({metricas.porEstado.SP ?? 0})
+                    </option>
+                    <option value="">
+                      Todos os estados (
+                      {Object.values(metricas.porEstado).reduce((a, b) => a + b, 0)})
+                    </option>
+                    {ESTADOS_BRASIL.filter((e) => e.uf !== ESTADO_PADRAO).map((e) => {
+                      const totalEstado = metricas.porEstado[e.uf] ?? 0;
+                      return (
+                        <option
+                          key={e.uf}
+                          value={e.uf}
+                          disabled={totalEstado === 0 && estadoFiltro !== e.uf}
+                        >
+                          {e.uf} — {e.nome} ({totalEstado})
+                        </option>
+                      );
+                    })}
                   </select>
                   <ChevronDown className="pointer-events-none absolute right-0 h-4 w-4 text-[#A3E635]" />
                 </div>
