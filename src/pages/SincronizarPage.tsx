@@ -7,6 +7,7 @@ import {
   Download,
   FileSpreadsheet,
   KeyRound,
+  Inbox,
   Link2,
   Loader2,
   LogOut,
@@ -17,6 +18,7 @@ import { ESPORTES, ESTADOS_BRASIL, type Esporte } from '@/lib/constants';
 import { detectarPlataformaPorUrl } from '@/lib/torneios';
 import { Navbar } from '@/components/Navbar';
 import { Button } from '@/components/ui/button';
+import { FilaAprovacao } from '@/components/FilaAprovacao';
 
 const SESSION_KEY = 'hub_raquetes_admin_sync_token';
 
@@ -56,6 +58,7 @@ interface SyncStatusData {
   porPlataforma: { plataforma_origem: string; total: number }[];
   porEsporte: { esporte: string; total: number }[];
   totais: { publicados: number; encerrados: number };
+  pendentes: number;
 }
 
 export default function SincronizarPage() {
@@ -65,7 +68,8 @@ export default function SincronizarPage() {
   const [authErro, setAuthErro] = useState<string | null>(null);
   const [authCarregando, setAuthCarregando] = useState(false);
 
-  const [aba, setAba] = useState<'link' | 'csv' | 'logs'>('link');
+  const [aba, setAba] = useState<'aprovacao' | 'link' | 'csv' | 'logs'>('aprovacao');
+  const [pendentesCount, setPendentesCount] = useState(0);
   const [statusData, setStatusData] = useState<SyncStatusData | null>(null);
 
   // Estado: Importar por Link
@@ -127,7 +131,9 @@ export default function SincronizarPage() {
         porPlataforma: json.porPlataforma ?? [],
         porEsporte: json.porEsporte ?? [],
         totais: json.totais ?? { publicados: 0, encerrados: 0 },
+        pendentes: json.pendentes ?? 0,
       });
+      setPendentesCount(json.pendentes ?? 0);
     } catch {
       setAutenticado(false);
       setAuthErro(
@@ -157,6 +163,7 @@ export default function SincronizarPage() {
     setTokenInput('');
     setAutenticado(false);
     setStatusData(null);
+    setPendentesCount(0);
   }
 
   async function handleLerLink() {
@@ -498,7 +505,7 @@ export default function SincronizarPage() {
           <>
             {/* Resumo rápido */}
             {statusData && (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
                 <div className="rounded-2xl border border-white/10 bg-[#18181B] p-4">
                   <p className="font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
                     Publicados
@@ -523,6 +530,18 @@ export default function SincronizarPage() {
                     {statusData.porPlataforma.length}
                   </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setAba('aprovacao')}
+                  className="rounded-2xl border border-[#A3E635]/35 bg-[#A3E635]/10 p-4 text-left cursor-pointer"
+                >
+                  <p className="font-mono text-[10px] uppercase tracking-wider text-[#A3E635]">
+                    Aguardando aprovação
+                  </p>
+                  <p className="mt-1 font-display text-2xl font-bold text-[#F8F7F4]">
+                    {pendentesCount}
+                  </p>
+                </button>
                 <div className="rounded-2xl border border-white/10 bg-[#18181B] p-4">
                   <p className="font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
                     Cron diário
@@ -536,6 +555,24 @@ export default function SincronizarPage() {
 
             {/* Abas */}
             <div className="flex flex-wrap gap-2 border-b border-white/10 pb-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setAba('aprovacao');
+                  setFeedback(null);
+                }}
+                className={`inline-flex h-10 items-center gap-2 rounded-xl px-4 text-xs font-semibold transition-colors cursor-pointer ${
+                  aba === 'aprovacao'
+                    ? 'bg-[#A3E635] text-[#0A0A0A]'
+                    : 'border border-white/12 bg-[#18181B] text-[#A1A1AA] hover:text-[#F8F7F4]'
+                }`}
+              >
+                <Inbox className="h-4 w-4" />
+                Aprovar envios
+                <span className="rounded-full bg-[#0A0A0A]/15 px-2 py-0.5 font-mono text-[11px] font-bold">
+                  {pendentesCount}
+                </span>
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -595,6 +632,14 @@ export default function SincronizarPage() {
                 {feedback.tipo === 'ok' && <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />}
                 <span>{feedback.texto}</span>
               </div>
+            )}
+
+            {aba === 'aprovacao' && (
+              <FilaAprovacao
+                token={token}
+                onCount={setPendentesCount}
+                onChanged={() => void carregarStatus(token)}
+              />
             )}
 
             {/* ABA 1: IMPORTAR POR LINK */}

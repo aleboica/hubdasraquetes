@@ -441,7 +441,21 @@ export async function registrarSyncLog(summary: SyncSourceSummary): Promise<void
 
 export async function listarStatusSync() {
   const sql = getSql();
-  const [logs, porPlataforma, porEsporte, totais] = await Promise.all([
+  let tabelaRevisoesPronta = true;
+  try {
+    await sql`
+      CREATE TABLE IF NOT EXISTS torneio_revisoes (
+        torneio_id uuid PRIMARY KEY,
+        contato_organizador text,
+        motivo_recusa text,
+        revisado_em timestamptz,
+        atualizado_em timestamptz NOT NULL DEFAULT now()
+      )
+    `;
+  } catch {
+    tabelaRevisoesPronta = false;
+  }
+  const [logs, porPlataforma, porEsporte, totais, pendentesRows] = await Promise.all([
     sql`
       SELECT id, fonte, executado_em, encontrados, inseridos, atualizados, encerrados, status, detalhes
       FROM sync_logs
@@ -468,6 +482,21 @@ export async function listarStatusSync() {
         COUNT(*) FILTER (WHERE status = 'encerrado')::int AS encerrados
       FROM torneios
     `,
+    tabelaRevisoesPronta
+      ? sql`
+          SELECT COUNT(*)::int AS pendentes
+          FROM torneios t
+          LEFT JOIN torneio_revisoes r ON r.torneio_id = t.id
+          WHERE t.ingestion_method = 'manual_submit'
+            AND t.verification_status IN ('pending_review', 'needs_update')
+            AND r.revisado_em IS NULL
+        `
+      : sql`
+          SELECT COUNT(*)::int AS pendentes
+          FROM torneios
+          WHERE ingestion_method = 'manual_submit'
+            AND verification_status IN ('pending_review', 'needs_update')
+        `,
   ]);
 
   return {
@@ -475,6 +504,7 @@ export async function listarStatusSync() {
     porPlataforma,
     porEsporte,
     totais: totais[0] ?? { publicados: 0, encerrados: 0 },
+    pendentes: Number((pendentesRows[0] as { pendentes?: number } | undefined)?.pendentes ?? 0),
   };
 }
 

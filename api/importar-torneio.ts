@@ -20,6 +20,12 @@ import {
   resolverEsporteLinhaCsv,
 } from './_sync/normalizer.js';
 import { executarSincronizacaoCompleta } from './_sync/runner.js';
+import {
+  aprovarPendente,
+  listarPendentesOrganizador,
+  recusarPendente,
+  salvarEdicaoPendente,
+} from './_sync/aprovacao.js';
 import type { IngestionMethodSync, TorneioNormalizado } from './_sync/types.js';
 
 function tokensIguais(a: string, b: string): boolean {
@@ -56,6 +62,11 @@ export async function GET(request: Request): Promise<Response> {
       return Response.json({ ok: true, ...data }, { status: 200 });
     }
 
+    if (url.searchParams.get('view') === 'pendentes') {
+      const pendentes = await listarPendentesOrganizador();
+      return Response.json({ ok: true, pendentes, total: pendentes.length }, { status: 200 });
+    }
+
     const status = await listarStatusSync();
     return Response.json({ ok: true, ...status }, { status: 200 });
   } catch (err) {
@@ -84,6 +95,33 @@ export async function POST(request: Request): Promise<Response> {
   const action = String(body.action ?? '');
 
   try {
+    if (
+      action === 'salvar_edicao_pendente' ||
+      action === 'aprovar_pendente' ||
+      action === 'recusar_pendente'
+    ) {
+      const torneioId = String(body.torneio_id ?? '').trim();
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(torneioId)) {
+        return Response.json({ ok: false, error: 'Torneio pendente inválido.' }, { status: 400 });
+      }
+      const torneio = (body.torneio && typeof body.torneio === 'object'
+        ? body.torneio
+        : {}) as Record<string, unknown>;
+      const resultado =
+        action === 'aprovar_pendente'
+          ? await aprovarPendente(torneioId, torneio)
+          : action === 'salvar_edicao_pendente'
+            ? await salvarEdicaoPendente(torneioId, torneio)
+            : await recusarPendente(torneioId, String(body.motivo_recusa ?? ''));
+      if (!resultado.ok) {
+        return Response.json(
+          { ok: false, error: resultado.error },
+          { status: resultado.status }
+        );
+      }
+      return Response.json({ ok: true, torneio: resultado.torneio }, { status: 200 });
+    }
+
     if (action === 'preview_url') {
       const url = String(body.url ?? '');
       const preview = await previewTournamentUrl(url);

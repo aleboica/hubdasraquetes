@@ -11,6 +11,7 @@ import {
   mapearSourcePlatform,
   prepararTorneioManual,
 } from './_sync/normalizer.js';
+import { registrarContatoOrganizador } from './_sync/aprovacao.js';
 
 export async function POST(request: Request): Promise<Response> {
   let body: Record<string, unknown>;
@@ -89,6 +90,7 @@ export async function POST(request: Request): Promise<Response> {
         );
       }
 
+      await registrarContatoOrganizador({ torneioId }, contatoOrganizador);
       await registrarIngestionLog({
         source_platform: sourcePlatform,
         ingestion_method: 'manual_submit',
@@ -113,6 +115,11 @@ export async function POST(request: Request): Promise<Response> {
       statusNovo: 'rascunho',
       naoInventarModalidades: true,
     });
+
+    await registrarContatoOrganizador(
+      { externalKey: normalizado.external_key, linkInscricao: normalizado.link_inscricao },
+      contatoOrganizador
+    );
 
     await Promise.all([
       registrarSyncLog({
