@@ -73,7 +73,9 @@ export function formatCalendarBadge(
   }
 
   const mesFim = MESES_CURTOS[fim.getMonth()].toUpperCase();
-  return { dias: `${diaIni}/${diaFim}`, mes: `${mesIni}-${mesFim}` };
+  // "30/SET a 03/OUT": o formato antigo ("30/03 SET-OUT") lia como
+  // se o torneio fosse em 30 de março.
+  return { dias: `${diaIni}/${mesIni} a ${diaFim}/${mesFim}`, mes: '' };
 }
 
 export function formatFullDateBR(dateStr: string): string {

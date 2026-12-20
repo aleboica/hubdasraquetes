@@ -78,16 +78,22 @@ function normalizarLocal(texto: string): string {
  * " · Cidade - UF" repetia. Arena de verdade mantém "Arena · Cidade - UF".
  */
 function montarLinhaLocal(torneio: Torneio): { principal: string; complemento: string } {
-  const local = (torneio.local_nome ?? '').trim();
-  const cidadeUf = torneio.cidade
-    ? `${torneio.cidade}${torneio.estado ? ` - ${torneio.estado}` : ''}`
-    : '';
+  const localBruto = (torneio.local_nome ?? '').trim();
+  const local = /^brasil(\s*[-/]\s*[a-z]{2})?$/i.test(localBruto) ? '' : localBruto;
+  // Algumas fontes (ex.: COBRAPA) gravam cidade genérica "Brasil"
+  // quando não sabem a cidade: não mostrar "Brasil - PR". Sem cidade
+  // real, vale o local/arena; sem local, só a UF. Não inventar cidade.
+  const cidadeReal =
+    torneio.cidade && normalizarLocal(torneio.cidade) !== 'brasil' ? torneio.cidade : '';
+  const cidadeUf = cidadeReal
+    ? `${cidadeReal}${torneio.estado ? ` - ${torneio.estado}` : ''}`
+    : (torneio.estado ?? '');
   if (!local) return { principal: cidadeUf, complemento: '' };
   if (!cidadeUf) return { principal: local, complemento: '' };
 
   const localNorm = normalizarLocal(local);
   const cidadeUfNorm = normalizarLocal(cidadeUf);
-  const cidadeNorm = normalizarLocal(torneio.cidade);
+  const cidadeNorm = normalizarLocal(cidadeReal);
   if (localNorm === cidadeUfNorm || localNorm === cidadeNorm) {
     return { principal: cidadeUf, complemento: '' };
   }

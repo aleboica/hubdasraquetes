@@ -77,19 +77,25 @@ const FOTOS_ESPORTES: { esporte: Esporte; src: string; alt: string; posicao: str
     esporte: 'Tênis',
     src: '/assets/img/esportes/tenis.svg',
     alt: 'Jogador de Tênis no saibro',
-    posicao: 'object-[38%_30%]',
+    // No desktop a borda diagonal cortava a raquete: janela mais à
+    // esquerda empurra a foto para a direita e a raquete aparece inteira.
+    posicao: 'object-[38%_30%] lg:object-[16%_30%]',
   },
   {
     esporte: 'Padel',
     src: '/assets/img/esportes/padel.svg',
     alt: 'Jogador de Padel em quadra de vidro',
-    posicao: 'object-[55%_30%]',
+    // Raquete encostada na diagonal direita no desktop: janela mais à
+    // direita traz a raquete para dentro da faixa.
+    posicao: 'object-[55%_30%] lg:object-[74%_30%]',
   },
   {
     esporte: 'Pickleball',
     src: '/assets/img/esportes/pickleball.svg',
     alt: 'Jogador de Pickleball com a bola amarela',
-    posicao: 'object-[50%_35%]',
+    // Paddle na mão esquerda, baixo: janela à esquerda e um pouco
+    // abaixo para ele ficar visível no desktop.
+    posicao: 'object-[50%_35%] lg:object-[26%_44%]',
   },
 ];
 
@@ -682,32 +688,87 @@ export default function HomePage() {
     // Datas vizinhas com poucos torneios são juntadas numa faixa só até
     // pelo menos 8, para a grade de 4 cards não ficar com linha vazia
     // (ex.: Padel com 1 torneio por data). A data exata segue no card.
-    const porData: { data: string; torneios: Torneio[] }[] = [];
-    for (const torneio of torneiosFiltrados.slice(0, limiteCards)) {
-      const ultimo = porData[porData.length - 1];
-      if (ultimo && ultimo.data === torneio.data_inicio) {
-        ultimo.torneios.push(torneio);
-      } else {
-        porData.push({ data: torneio.data_inicio, torneios: [torneio] });
+    // Depois, nenhum grupo pode terminar com 1 card isolado na última
+    // linha do desktop (grupo de 9, 5, 1...): rebalanceia com o grupo
+    // vizinho. Só o fim absoluto da lista pode terminar incompleto.
+    const construirGrupos = (corte: number): Torneio[][] => {
+      const porData: { data: string; torneios: Torneio[] }[] = [];
+      for (const torneio of torneiosFiltrados.slice(0, corte)) {
+        const ultimo = porData[porData.length - 1];
+        if (ultimo && ultimo.data === torneio.data_inicio) {
+          ultimo.torneios.push(torneio);
+        } else {
+          porData.push({ data: torneio.data_inicio, torneios: [torneio] });
+        }
       }
-    }
-    const grupos: { chave: string; rotulo: string; torneios: Torneio[] }[] = [];
-    for (const dia of porData) {
-      const atual = grupos[grupos.length - 1];
-      if (atual && atual.torneios.length < 8) {
-        atual.torneios.push(...dia.torneios);
-        atual.chave = `${atual.chave}_${dia.data}`;
-        const inicio = atual.torneios[0].data_inicio;
-        atual.rotulo = `${rotuloFaixaData(inicio, hoje)} a ${rotuloFaixaData(dia.data, hoje)}`;
-      } else {
-        grupos.push({
-          chave: dia.data,
-          rotulo: rotuloFaixaData(dia.data, hoje),
-          torneios: [...dia.torneios],
-        });
+      const grupos: Torneio[][] = [];
+      for (const dia of porData) {
+        const atual = grupos[grupos.length - 1];
+        if (atual && atual.length < 8) {
+          atual.push(...dia.torneios);
+        } else {
+          grupos.push([...dia.torneios]);
+        }
       }
+      // Grupo que deixaria 1 card isolado puxa 2 ou 3 cards do grupo
+      // seguinte (mantendo a ordem por data); se o seguinte é pequeno
+      // demais para ceder sem quebrar, os dois grupos viram um só.
+      for (let i = 0; i < grupos.length - 1; i += 1) {
+        if (grupos[i].length % 4 !== 1) continue;
+        const seguinte = grupos[i + 1];
+        const ceder = [2, 3].find(
+          (n) => seguinte.length - n >= 4 && (seguinte.length - n) % 4 !== 1
+        );
+        if (ceder) {
+          grupos[i].push(...seguinte.splice(0, ceder));
+        } else {
+          grupos[i].push(...seguinte);
+          grupos.splice(i + 1, 1);
+          i -= 1;
+        }
+      }
+      // Último grupo isolado: puxa 2 ou 3 do anterior, se houver.
+      if (grupos.length > 1) {
+        const ultimo = grupos[grupos.length - 1];
+        const anterior = grupos[grupos.length - 2];
+        if (ultimo.length % 4 === 1) {
+          const ceder = [2, 3].find(
+            (n) => anterior.length - n >= 4 && (anterior.length - n) % 4 !== 1
+          );
+          if (ceder) {
+            ultimo.unshift(...anterior.splice(anterior.length - ceder, ceder));
+          }
+        }
+      }
+      return grupos;
+    };
+
+    // Se ainda há torneios além do corte ("Carregar mais"), o último
+    // grupo visível também não pode terminar isolado: mostra alguns a
+    // mais até a última linha fechar sem card sozinho.
+    let corte = limiteCards;
+    let grupos = construirGrupos(corte);
+    while (
+      corte < torneiosFiltrados.length &&
+      grupos.length > 0 &&
+      grupos[grupos.length - 1].length % 4 === 1
+    ) {
+      corte = Math.min(torneiosFiltrados.length, corte + 3);
+      grupos = construirGrupos(corte);
     }
-    return grupos;
+
+    return grupos.map((torneios) => {
+      const inicio = torneios[0].data_inicio;
+      const fim = torneios[torneios.length - 1].data_inicio;
+      return {
+        chave: `${inicio}_${fim}_${torneios.length}`,
+        rotulo:
+          inicio === fim
+            ? rotuloFaixaData(inicio, hoje)
+            : `${rotuloFaixaData(inicio, hoje)} a ${rotuloFaixaData(fim, hoje)}`,
+        torneios,
+      };
+    });
   }, [torneiosFiltrados, limiteCards]);
 
   /** Foto de cada card na ordem da grade (banco por estado, sem repetir vizinhos). */
@@ -715,6 +776,10 @@ export default function HomePage() {
     () => fotosDaLista(gruposPorData.flatMap((g) => g.torneios)),
     [gruposPorData]
   );
+
+  // Pode passar um pouco do limite para a última linha não fechar com
+  // card isolado; o botão "Carregar mais" conta a partir daqui.
+  const totalMostrados = gruposPorData.reduce((soma, g) => soma + g.torneios.length, 0);
 
   /** Quantos filtros do painel avançado estão ativos (badge do botão). */
   const filtrosAvancadosAtivos =
@@ -900,7 +965,7 @@ export default function HomePage() {
                   alt=""
                   loading={i === 0 ? 'eager' : 'lazy'}
                   className={cn(
-                    'absolute inset-0 h-full w-full skew-x-6 scale-[1.15] object-cover opacity-90 lg:scale-[1.08]',
+                    'absolute inset-0 h-full w-full skew-x-6 scale-[1.15] object-cover opacity-90 lg:scale-[1.04]',
                     foto.posicao
                   )}
                 />
@@ -1794,7 +1859,7 @@ export default function HomePage() {
                 </section>
               ))}
 
-              {torneiosFiltrados.length > limiteCards && (
+              {torneiosFiltrados.length > totalMostrados && (
                 <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                   <Button
                     type="button"
@@ -1802,7 +1867,7 @@ export default function HomePage() {
                     onClick={() => setLimiteCards((prev) => prev + 18)}
                     className="h-11 rounded-full bg-[#A3E635] px-7 font-bold text-[#0A0A0A] hover:bg-[#84CC16]"
                   >
-                    Carregar mais torneios ({torneiosFiltrados.length - limiteCards} restantes)
+                    Carregar mais torneios ({torneiosFiltrados.length - totalMostrados} restantes)
                   </Button>
                   <button
                     type="button"

@@ -182,15 +182,23 @@ export default function TorneioDetailPage() {
     month: '2-digit',
     day: '2-digit',
   }).format(new Date());
-  const cidadeUf = `${torneio.cidade} - ${torneio.estado}`;
-  const localNorm = (torneio.local_nome || '').trim().toLowerCase();
+  // Cidade genérica "Brasil" (ex.: COBRAPA sem cidade na fonte) não é
+  // cidade: mostra só a UF, sem inventar. Local "Brasil - UF" idem.
+  const cidadeReal =
+    torneio.cidade && torneio.cidade.trim().toLowerCase() !== 'brasil' ? torneio.cidade : '';
+  const cidadeUf = cidadeReal ? `${cidadeReal} - ${torneio.estado}` : torneio.estado;
+  const localBruto = (torneio.local_nome || '').trim();
+  const localEfetivo = /^brasil(\s*[-/]\s*[a-z]{2})?$/i.test(localBruto) ? '' : localBruto;
+  const localNorm = localEfetivo.toLowerCase();
   const localSemDuplicarCidade =
-    localNorm === cidadeUf.toLowerCase() || localNorm === torneio.cidade.trim().toLowerCase()
+    !localEfetivo ||
+    localNorm === cidadeUf.toLowerCase() ||
+    (cidadeReal && localNorm === cidadeReal.trim().toLowerCase())
       ? cidadeUf
-      : torneio.local_nome;
+      : localEfetivo;
   const cidadeLinha =
     localSemDuplicarCidade === cidadeUf ||
-    localNorm.includes(torneio.cidade.trim().toLowerCase())
+    (cidadeReal && localNorm.includes(cidadeReal.trim().toLowerCase()))
       ? ''
       : cidadeUf;
   // Já começou (inclusive hoje) = inscrição encerrada: banner no topo
