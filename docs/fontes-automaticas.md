@@ -138,3 +138,31 @@ fora do site até conferência; (2) descoberta indireta (ex.: Ranking BT)
 só publica campos afirmados pela página de terceiro, sem padrões
 inventados. Cards já existentes não são apagados por esta mudança;
 sem coleta direta eles envelhecem e saem pela regra D+1.
+
+## Matriz dos 21 — atualização 20/12/2026 (noite)
+
+Pesquisa técnica profunda por fonte (sem login, sem contornar bloqueio):
+
+- **Gripo — IMPORTADOR LIGADO**: API pública que o próprio gripo.app usa
+  sem login (`POST api.gripo.com.br/app/v1/stage/available` + detalhe).
+  45 com inscrição aberta, 44 futuros em 20/12. Filtros: D+1, prazo aberto
+  e coerente, nome sem interno/filiação, cidade/UF reais; categorias e
+  clube do detalhe. Para em 403/429 sem insistir.
+- **Placar.app — IMPORTADOR LIGADO**: página pública por torneio
+  (`play.placar.app/share/t/<id>`), monitor incremental de ids recentes.
+  Sem prazo na fonte (fica null). Status exigido: "Inscrições abertas".
+- **Playtomic — MONITOR**: lista pública por clube permitida no robots;
+  único clube BR confirmado sem torneios; sem enumeração de clubes do
+  Brasil. Novos clubes entram por link compartilhado.
+- **SportScore — MONITOR**: central 403 Cloudflare inclusive no robots;
+  tenant COBRAPA já é fonte própria. Destrava com feed/parceria ou link
+  de inscrição vindo do aparelho da usuária.
+- **BoraProPlay — FORA**: link compartilhado resolve só referências
+  opacas; documento do torneio é 403 sem login. Nem URL de exemplo
+  destrava coleta. Só parceria/feed ou envio do organizador.
+- **Ranking Brasil/Mundo do Atleta — FORA por ora**: endpoint público
+  existe, mas Termos vedam robôs sem autorização escrita; dados duplicam
+  Gripo/Placar/COBRAPA e não trazem esporte/categoria.
+- **Pró Torneios, Ticket Sports, RankedIn, CBBT/SPBT**: coletores já no
+  runner (páginas públicas/calendário). CBBT oficial aponta inscrições
+  para a LetzPlay; SPBT Tour entra pelo monitor CBBT; interclubes fora.
