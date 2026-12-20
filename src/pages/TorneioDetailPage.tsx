@@ -22,8 +22,8 @@ import {
   formatFullDateBR,
   formatTimestampBR,
   trackInscricaoClick,
-  trackWhatsAppShare,,
-  limparDescricaoPublica,
+  trackWhatsAppShare,
+  limparDescricaoPublica
 } from '@/lib/torneios';
 import { cn, sanitizeExternalUrl } from '@/lib/utils';
 import type { Torneio } from '@/types/database';

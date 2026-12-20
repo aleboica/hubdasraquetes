@@ -33,8 +33,8 @@ import {
   parseLocalDate,
   trackInscricaoClick,
   trackWhatsAppShare,
-  type PeriodoFiltro,,
-  limparDescricaoPublica,
+  type PeriodoFiltro,
+  limparDescricaoPublica
 } from '@/lib/torneios';
 import { fotosDaLista } from '@/lib/fotos-esporte';
 import type { Torneio } from '@/types/database';
