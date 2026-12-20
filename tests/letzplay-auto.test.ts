@@ -106,3 +106,13 @@ describe('LetzPlay automático — hubs públicos', () => {
     );
   });
 });
+
+import { extrairFipBrasil, extrairTournifyBrasil, parseDatasEn } from '../api/_sync/sources/internacionais.js';
+describe('internacionais', () => { it('datas EN, FIP Brasil, Tournify BR', () => {
+  assert.deepEqual(parseDatasEn('18 Dec to 20 Dec 2026'), { inicio: '2026-12-18', fim: '2026-12-20' });
+  assert.deepEqual(parseDatasEn('December 20 - December 30, 2026'), { inicio: '2026-12-20', fim: '2026-12-30' });
+  const fip = extrairFipBrasil('<div>Sao Paulo - Brazil 10 Jan to 12 Jan 2027</div><div>Madrid - Spain 1 Feb to 3 Feb 2027</div>', '2026-12-19');
+  assert.equal(fip.length, 1); assert.equal(fip[0].esporte, 'Padel');
+  const t = extrairTournifyBrasil('<a href="/e/1">January 10 - January 12, 2027 Padel Open Curitiba, BR</a><a href="/e/2">January 10 - January 12, 2027 Futsal Cup Curitiba, BR</a><a href="/e/3">January 10 - January 12, 2027 Padel Open Turnhout, BE</a>', '2026-12-19');
+  assert.equal(t.length, 1); assert.equal(t[0].plataforma_origem, 'Tournify');
+}); });

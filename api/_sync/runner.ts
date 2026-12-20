@@ -6,6 +6,7 @@ import {
 import { coletarTorneiosCobrapa } from './sources/cobrapa.js';
 import { coletarTorneiosCsvFeeds } from './sources/csvFeed.js';
 import { coletarTorneiosItfBeachTennis } from './sources/itfBeachTennis.js';
+import { coletarTorneiosFip, coletarTorneiosItfWorldTennis, coletarTorneiosTournify } from './sources/internacionais.js';
 import { coletarTorneiosLetzPlayAuto } from './sources/letzPlayAuto.js';
 import { coletarTorneiosOTicketPlay } from './sources/oticketPlay.js';
 import { coletarTorneiosPickleballIntegrado } from './sources/pickleballIntegrado.js';
@@ -17,7 +18,7 @@ import type { SyncRunReport, SyncSourceSummary, TorneioNormalizado } from './typ
 
 interface FonteColeta {
   nome: string;
-  executar: () => Promise<{ itens: TorneioNormalizado[]; detalhes: string }>;
+  executar: () => Promise<{ itens: TorneioNormalizado[]; detalhes: string; permitirZero?: boolean }>;
 }
 
 export async function executarSincronizacaoCompleta(
@@ -56,6 +57,18 @@ export async function executarSincronizacaoCompleta(
       executar: () => coletarTorneiosRankingBt(),
     },
     {
+      nome: 'ITF World Tennis Tour Brasil (M/F)',
+      executar: () => coletarTorneiosItfWorldTennis(),
+    },
+    {
+      nome: 'FIP Padel (calendário público, Brasil)',
+      executar: () => coletarTorneiosFip(),
+    },
+    {
+      nome: 'Tournify (Explore público, Brasil)',
+      executar: () => coletarTorneiosTournify(),
+    },
+    {
       nome: 'Sympla (público)',
       executar: () => coletarTorneiosSympla(50),
     },
@@ -90,9 +103,9 @@ export async function executarSincronizacaoCompleta(
         atualizados,
         encerrados: idx === 0 ? encerrados : 0,
         // Zero encontrado nunca é "ok" silencioso: vira alerta parcial no log/painel.
-        status: resultado.itens.length === 0 ? 'parcial' : 'ok',
+        status: resultado.itens.length === 0 && !resultado.permitirZero ? 'parcial' : 'ok',
         detalhes:
-          resultado.itens.length === 0
+          resultado.itens.length === 0 && !resultado.permitirZero
             ? `ALERTA: fonte retornou 0 torneios — verificar se o portal mudou ou bloqueou a leitura. ${resultado.detalhes}`
             : resultado.detalhes,
       };

@@ -57,3 +57,30 @@ Pesquisa de 19/12/2026, sem login e sem contornar bloqueios:
 Título, esporte, datas de início/fim, prazo de inscrição, cidade/UF,
 arena/endereço, categorias, link oficial de inscrição, status das
 inscrições e **flag explícita de torneio público/aberto x interno de membros**.
+
+## Matriz das 17 plataformas do diretório (19/12/2026)
+
+| # | Plataforma | Status | Evidência / caminho |
+| --- | --- | --- | --- |
+| 1 | Tênis Integrado (CBT) | automática diária 06h | calendário público |
+| 2 | TorneioJá | automática diária 06h | listagem pública |
+| 3 | COBRAPA | automática diária 06h | agenda pública |
+| 4 | ITF Beach Tennis Tour | automática diária 06h | API pública do calendário ITF |
+| 5 | Pickleball Integrado (CBP) | automática diária 06h | calendário público |
+| 6 | OTicket Play | automática diária 06h | API pública |
+| 7 | Ranking BT | automática diária 06h | listagem pública |
+| 8 | Sympla | automática diária 06h | busca pública |
+| 9 | LetzPlay | automática diária 06h20 | hubs públicos em rotação (107 hubs) |
+| 10 | ITF World Tennis Tour (M/F) | automática diária 06h | mesma API ITF, circuitos MT/WT, só Brasil |
+| 11 | FIP Padel | automática diária 06h (monitor) | calendário público por ano liberado no robots; entra quando houver etapa no Brasil |
+| 12 | Tournify | automática diária 06h (monitor) | Explore público; só raquete no Brasil (hoje base europeia) |
+| 13 | RankedIn | bloqueada p/ Brasil | calendário público existe, mas nenhum torneio brasileiro; bots de IA nomeados bloqueados no robots. Parceria/FIP se etapa brasileira usar RankedIn |
+| 14 | CBBT / SPBT Tour | manual/parceria | calendário em PDF/Instagram; SPBT vive no LetzPlay (já coletado); interclubes CBI-BT é restrito e fica fora |
+| 15 | Circuito OAB-CAASP | fora por regra | restrito à advocacia/dependentes (convidados pagam mais): não é aberto a qualquer atleta |
+| 16 | Total Ticket | fora por natureza | vende ingresso de espectador, não inscrição de atleta |
+| 17 | Gripo & Bora Pro Play | bloqueada | descoberta só no app, sem listagem pública/API; BoraProPlay com risco de torneio interno. Caminho: parceria/feed com flag aberto x interno |
+
+Fora do diretório, também avaliadas: SportScore (403/sem listagem — parceria),
+Ticket Sports (sitemap quebrado, API só parceiros, sem flag aberto/fechado),
+Playtomic (sem massa no Brasil), Ranking Brasil/Mundo do Atleta, Pró Torneios
+e Placar.app (descoberta só no app — parceria/feed).
