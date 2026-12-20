@@ -68,4 +68,14 @@ export interface SyncRunReport {
   total_inseridos: number;
   total_atualizados: number;
   total_duplicados_ignorados?: number;
+  limpeza_localizacao?: {
+    publicados_antes: number;
+    sem_localizacao_antes: number;
+    publicados_depois: number;
+    sem_localizacao_depois: number;
+    afetados: number;
+    despublicados: number;
+    por_fonte: Record<string, number>;
+    sem_localizacao_por_fonte_depois: Record<string, number>;
+  } | null;
 }
