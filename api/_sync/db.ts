@@ -27,6 +27,12 @@ import {
   temLocalizacaoEData,
 } from './normalizer.js';
 import { parseSymplaEventHtml } from './sources/sympla.js';
+import {
+  auditarPublicados,
+  planejarLimpeza,
+  type AuditoriaPublicados,
+  type RegistroLimpeza,
+} from './limpezaFontes.js';
 
 export function getSql() {
   const databaseUrl = process.env.DATABASE_URL;
@@ -491,6 +497,61 @@ export async function despublicarSemLocalizacao(): Promise<number> {
 
 export async function encerrarTorneiosPassados(): Promise<number> {
   return limparTorneiosAntigos();
+}
+
+export interface ResultadoLimpezaLocalizacao {
+  auditoriaAntes: AuditoriaPublicados;
+  auditoriaDepois: AuditoriaPublicados;
+  afetados: number;
+  despublicados: number;
+  porFonte: Record<string, number>;
+}
+
+/**
+ * Limpeza de registros antigos com dado inventado / sem localização real,
+ * rodada no servidor no início de cada sync geral. Exceto LetzPlay (frente
+ * separada). Nada é apagado: campo inventado é zerado; sem localização
+ * real despublica para conferência.
+ */
+export async function limparRegistrosInventados(): Promise<ResultadoLimpezaLocalizacao> {
+  const sql = getSql();
+  const rows = (await sql`
+    SELECT id, titulo, data_inicio::text AS data_inicio,
+           prazo_inscricao::text AS prazo_inscricao, cidade, estado, local_nome,
+           categorias, modalidades, descricao, plataforma_origem, source_platform,
+           status, link_inscricao
+    FROM torneios
+    WHERE data_inicio >= ((now() AT TIME ZONE 'America/Sao_Paulo')::date + 1)
+    ORDER BY data_inicio ASC
+  `) as unknown as RegistroLimpeza[];
+  const publicados = rows.filter((r) => r.status === 'publicado');
+  const auditoriaAntes = auditarPublicados(publicados);
+  const planos = rows
+    .map((r) => planejarLimpeza(r))
+    .filter((pl): pl is NonNullable<typeof pl> => pl !== null);
+  const porFonte: Record<string, number> = {};
+  for (const pl of planos) {
+    porFonte[pl.fonte] = (porFonte[pl.fonte] ?? 0) + 1;
+    await sql`
+      UPDATE torneios SET
+        prazo_inscricao = CASE WHEN ${pl.limparPrazo} THEN NULL ELSE prazo_inscricao END,
+        categorias = CASE WHEN ${pl.limparCategorias} THEN ARRAY[]::text[] ELSE categorias END,
+        modalidades = CASE WHEN ${pl.limparModalidades} THEN ARRAY[]::text[] ELSE modalidades END,
+        local_nome = CASE WHEN ${pl.limparLocal} THEN '' ELSE local_nome END,
+        descricao = CASE WHEN ${pl.limparDescricao} THEN NULL ELSE descricao END,
+        status = CASE WHEN ${pl.despublicar} THEN 'rascunho' ELSE status END,
+        verification_status = CASE WHEN ${pl.despublicar} THEN 'pending_review' ELSE verification_status END
+      WHERE id = ${pl.id}
+    `;
+  }
+  const despublicadosIds = new Set(planos.filter((pl) => pl.despublicar).map((pl) => pl.id));
+  return {
+    auditoriaAntes,
+    auditoriaDepois: auditarPublicados(publicados.filter((r) => !despublicadosIds.has(r.id))),
+    afetados: planos.length,
+    despublicados: despublicadosIds.size,
+    porFonte,
+  };
 }
 
 export async function registrarSyncLog(summary: SyncSourceSummary): Promise<void> {
