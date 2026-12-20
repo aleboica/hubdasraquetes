@@ -7,8 +7,6 @@ import {
   Eye,
   MapPin,
   MessageCircle,
-  PencilLine,
-  Trophy,
 } from 'lucide-react';
 import type { Torneio } from '@/types/database';
 import { ESPORTE_ESTILOS } from '@/lib/constants';
@@ -20,7 +18,6 @@ import {
   trackWhatsAppShare,
 } from '@/lib/torneios';
 import { cn, sanitizeExternalUrl } from '@/lib/utils';
-import { isNonAutoReadableTournament } from '@/services/ingestion';
 import { fotoDoTorneio } from '@/lib/fotos-esporte';
 
 interface TorneioCardProps {
@@ -120,14 +117,12 @@ export function TorneioCard({
   torneio,
   previewMode = false,
   onQuickView,
-  onRequestUpdate,
   isDark = false,
   fotoSrc,
 }: TorneioCardProps) {
   const estilo = ESPORTE_ESTILOS[torneio.esporte] ?? ESPORTE_ESTILOS['Beach Tennis'];
   const safeInscricaoUrl = sanitizeExternalUrl(torneio.link_inscricao);
   const whatsAppUrl = buildWhatsAppShareUrl(torneio);
-  const permiteCorrecaoRapida = isNonAutoReadableTournament(torneio);
 
   const dataFimRef = torneio.data_fim || torneio.data_inicio;
   const dataFimBR = formatDataBR(dataFimRef);
@@ -145,9 +140,17 @@ export function TorneioCard({
     (daysUntilDeadline >= 0 && daysUntilDeadline <= 3) ||
     (daysUntilStart >= 0 && daysUntilStart <= 5);
 
-  const categoriasVisiveis = (torneio.categorias ?? []).slice(0, 4);
-  const categoriasExtras = Math.max(0, (torneio.categorias?.length ?? 0) - 4);
-  const formatosVisiveis = (torneio.modalidades ?? []).slice(0, 3);
+  // Uma única linha de chips no card: formatos + categorias, no máximo
+  // 2 visíveis e chip "+N" para o restante, sem quebrar de linha.
+  const chips = [
+    ...(torneio.modalidades ?? []).map((fmt) => ({ rotulo: fmt, formato: true })),
+    ...(torneio.categorias ?? []).map((cat) => ({
+      rotulo: formatCategoriaPill(cat),
+      formato: false,
+    })),
+  ];
+  const chipsVisiveis = chips.slice(0, 2);
+  const chipsExtras = Math.max(0, chips.length - chipsVisiveis.length);
 
   function handleMouseMove(e: MouseEvent<HTMLElement>) {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -167,7 +170,7 @@ export function TorneioCard({
       )}
     >
       {/* Foto da modalidade (direção B) */}
-      <div className="tema-fixo-escuro relative h-28 shrink-0 overflow-hidden bg-gradient-to-br from-[#1B2A12] to-[#0A0A0A] sm:h-32">
+      <div className="tema-fixo-escuro relative h-24 shrink-0 overflow-hidden bg-gradient-to-br from-[#1B2A12] to-[#0A0A0A] sm:h-28">
         <img
           src={fotoSrc ?? fotoDoTorneio(torneio)}
           alt=""
@@ -185,9 +188,9 @@ export function TorneioCard({
       </div>
 
       {/* Corpo principal */}
-      <div className="relative z-10 flex flex-1 flex-col p-5 sm:p-6">
+      <div className="relative z-10 flex flex-1 flex-col p-4">
         {/* Linha superior: Status de Vagas */}
-        <div className="mb-4 flex items-center justify-between gap-2">
+        <div className="mb-3 flex items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             {isUltimasVagas ? (
               <span
@@ -233,7 +236,7 @@ export function TorneioCard({
         <div className="flex items-start gap-4">
           <div
             className={cn(
-              'flex w-[76px] shrink-0 flex-col items-center justify-center rounded-2xl border-2 px-2 py-3 text-center',
+              'flex w-[68px] shrink-0 flex-col items-center justify-center rounded-2xl border-2 px-2 py-2 text-center',
               isDark
                 ? 'border-[#A3E635]/40 bg-[#A3E635]/10'
                 : 'border-[#3E7C0F]/35 bg-[#A3E635]/20'
@@ -260,7 +263,7 @@ export function TorneioCard({
 
           <div className="min-w-0 flex-1">
             {previewMode ? (
-              <h3 className="line-clamp-2 min-h-[2.75rem] text-base font-bold leading-snug text-[#F8F7F4] sm:min-h-[3rem] sm:text-lg">
+              <h3 className="line-clamp-2 text-base font-bold leading-snug text-[#F8F7F4] sm:text-lg">
                 {torneio.titulo}
               </h3>
             ) : onQuickView ? (
@@ -269,21 +272,21 @@ export function TorneioCard({
                 onClick={() => onQuickView(torneio)}
                 className="block text-left cursor-pointer"
               >
-                <h3 className="line-clamp-2 min-h-[2.75rem] text-base font-bold leading-snug text-[#F8F7F4] transition-colors group-hover:text-[#A3E635] sm:min-h-[3rem] sm:text-lg">
+                <h3 className="line-clamp-2 text-base font-bold leading-snug text-[#F8F7F4] transition-colors group-hover:text-[#A3E635] sm:text-lg">
                   {torneio.titulo}
                 </h3>
               </button>
             ) : (
               <Link to={`/torneio/${torneio.id}`} className="block">
-                <h3 className="line-clamp-2 min-h-[2.75rem] text-base font-bold leading-snug text-[#F8F7F4] transition-colors group-hover:text-[#A3E635] sm:min-h-[3rem] sm:text-lg">
+                <h3 className="line-clamp-2 text-base font-bold leading-snug text-[#F8F7F4] transition-colors group-hover:text-[#A3E635] sm:text-lg">
                   {torneio.titulo}
                 </h3>
               </Link>
             )}
 
-            <p className="mt-2 flex items-start gap-1.5 text-sm text-[#A1A1AA]">
+            <p className="mt-1.5 flex items-start gap-1.5 text-sm text-[#A1A1AA]">
               <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#A3E635]/85" />
-              <span className="line-clamp-2">
+              <span className="line-clamp-1">
                 <strong className="font-medium text-[#E4E4E7]">{linhaLocal.principal}</strong>
                 {linhaLocal.complemento}
               </span>
@@ -298,57 +301,43 @@ export function TorneioCard({
           </div>
         </div>
 
-        {/* Formatos & Categorias */}
-        {(formatosVisiveis.length > 0 || categoriasVisiveis.length > 0) && (
-          <div className="mt-4 flex flex-wrap gap-1.5">
-            {formatosVisiveis.map((fmt) => (
+        {/* Formatos & Categorias: uma linha só, resto vira chip "+N" */}
+        {chipsVisiveis.length > 0 && (
+          <div className="mt-3 flex flex-nowrap items-center gap-1.5 overflow-hidden">
+            {chipsVisiveis.map((chip) => (
               <span
-                key={fmt}
+                key={`${chip.formato ? 'fmt' : 'cat'}-${chip.rotulo}`}
                 className={cn(
-                  'rounded-md px-2.5 py-1 text-xs font-semibold',
-                  isDark
-                    ? 'border border-[#A3E635]/30 bg-[#A3E635]/12 text-[#A3E635]'
-                    : 'bg-[#111111] text-[#A3E635]'
+                  'shrink-0 rounded-md px-2.5 py-1 text-xs whitespace-nowrap',
+                  chip.formato
+                    ? cn(
+                        'font-semibold',
+                        isDark
+                          ? 'border border-[#A3E635]/30 bg-[#A3E635]/12 text-[#A3E635]'
+                          : 'bg-[#111111] text-[#A3E635]'
+                      )
+                    : cn(
+                        'border font-medium',
+                        isDark
+                          ? 'border-white/10 bg-white/[0.04] text-[#D4D4D8]'
+                          : 'border-zinc-200 bg-zinc-100 text-zinc-800'
+                      )
                 )}
               >
-                {fmt}
+                {chip.rotulo}
               </span>
             ))}
-            {categoriasVisiveis.map((cat) => (
+            {chipsExtras > 0 && (
               <span
-                key={cat}
+                title={`Mais ${chipsExtras} categorias/formatos na página do torneio`}
                 className={cn(
-                  'rounded-md border px-2.5 py-1 text-xs font-medium',
-                  isDark
-                    ? 'border-white/10 bg-white/[0.04] text-[#D4D4D8]'
-                    : 'border-zinc-200 bg-zinc-100 text-zinc-800'
-                )}
-              >
-                {formatCategoriaPill(cat)}
-              </span>
-            ))}
-            {categoriasExtras > 0 && (
-              <span
-                className={cn(
-                  'rounded-md border px-2.5 py-1 text-xs font-medium',
+                  'shrink-0 rounded-md border px-2.5 py-1 text-xs font-semibold whitespace-nowrap',
                   isDark
                     ? 'border-white/10 bg-white/[0.03] text-[#A1A1AA]'
                     : 'border-zinc-200 bg-zinc-50 text-zinc-600'
                 )}
               >
-                +{categoriasExtras}
-              </span>
-            )}
-          </div>
-        )}
-
-        {/* Premiação (valor da inscrição não é exibido no card, a pedido da usuária) */}
-        {torneio.premiacao && (
-          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-[#A1A1AA]">
-            {torneio.premiacao && (
-              <span className="inline-flex items-center gap-1.5 font-medium text-[#D4D4D8]">
-                <Trophy className="h-4 w-4 text-[#A1A1AA]" />
-                <span className="line-clamp-1">{torneio.premiacao}</span>
+                +{chipsExtras}
               </span>
             )}
           </div>
@@ -356,20 +345,7 @@ export function TorneioCard({
       </div>
 
       {/* Rodapé do Card */}
-      <div className="relative z-10 mt-auto border-t border-white/10 bg-[#0A0A0A]/80 px-5 py-4">
-        {!previewMode && permiteCorrecaoRapida && onRequestUpdate && (
-          <div className="mb-3 flex items-center justify-end">
-            <button
-              type="button"
-              onClick={() => onRequestUpdate(torneio)}
-              title="Atualizar informações deste torneio"
-              className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[#A1A1AA] transition-colors hover:text-[#A3E635] cursor-pointer"
-            >
-              <PencilLine className="h-3 w-3" />
-              Atualizar info
-            </button>
-          </div>
-        )}
+      <div className="relative z-10 mt-auto border-t border-white/10 bg-[#0A0A0A]/80 px-4 py-3">
 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <a
@@ -379,14 +355,14 @@ export function TorneioCard({
             onClick={() => {
               if (!previewMode) void trackWhatsAppShare(torneio.id);
             }}
-            className={cn('inline-flex min-h-[48px] items-center justify-center gap-1 rounded-xl border-2 px-1 text-[13px] font-bold whitespace-nowrap xl:text-sm transition-colors', isDark ? 'border-[#A3E635]/50 bg-[#A3E635]/10 text-[#F8F7F4] hover:bg-[#A3E635]/20' : 'border-[#3E7C0F]/45 bg-[#A3E635]/15 text-[#10231B] hover:bg-[#A3E635]/25')}
+            className={cn('inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl border-2 px-1 text-[13px] font-bold whitespace-nowrap xl:text-sm transition-colors', isDark ? 'border-[#A3E635]/50 bg-[#A3E635]/10 text-[#F8F7F4] hover:bg-[#A3E635]/20' : 'border-[#3E7C0F]/45 bg-[#A3E635]/15 text-[#10231B] hover:bg-[#A3E635]/25')}
           >
             <MessageCircle className="h-3.5 w-3.5 shrink-0 text-[#A3E635]" />
             <span>Chamar Dupla</span>
           </a>
 
           {previewMode ? (
-            <span className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-[#A3E635] shadow-[0_6px_18px_rgba(163,230,53,0.35)] px-2 text-[13px] font-bold whitespace-nowrap xl:text-sm text-[#0A0A0A]">
+            <span className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#A3E635] shadow-[0_6px_18px_rgba(163,230,53,0.35)] px-2 text-[13px] font-bold whitespace-nowrap xl:text-sm text-[#0A0A0A]">
               <span>Inscrever-se</span>
               <ExternalLink className="h-4 w-4 shrink-0" />
             </span>
@@ -396,7 +372,7 @@ export function TorneioCard({
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => void trackInscricaoClick(torneio.id)}
-              className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-[#A3E635] shadow-[0_6px_18px_rgba(163,230,53,0.35)] px-2 text-[13px] font-bold whitespace-nowrap xl:text-sm text-[#0A0A0A] transition-colors hover:bg-[#84CC16]"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#A3E635] shadow-[0_6px_18px_rgba(163,230,53,0.35)] px-2 text-[13px] font-bold whitespace-nowrap xl:text-sm text-[#0A0A0A] transition-colors hover:bg-[#84CC16]"
             >
               <span>Inscrever-se</span>
               <ExternalLink className="h-4 w-4 shrink-0" />
@@ -404,7 +380,7 @@ export function TorneioCard({
           ) : (
             <Link
               to={`/torneio/${torneio.id}`}
-              className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-[#A3E635] shadow-[0_6px_18px_rgba(163,230,53,0.35)] px-2 text-[13px] font-bold whitespace-nowrap xl:text-sm text-[#0A0A0A] transition-colors hover:bg-[#84CC16]"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#A3E635] shadow-[0_6px_18px_rgba(163,230,53,0.35)] px-2 text-[13px] font-bold whitespace-nowrap xl:text-sm text-[#0A0A0A] transition-colors hover:bg-[#84CC16]"
             >
               <span>Ver informações</span>
               <ArrowRight className="h-4 w-4 shrink-0" />
