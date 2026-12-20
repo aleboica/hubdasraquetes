@@ -67,6 +67,9 @@ export const HUBS_CONHECIDOS_LETZPLAY = [
   'summer-beach-club', 'sunsetbeachsp', 'tanaareiabeachsports',
   'torneiodascoresbt', 'torneiosdebeachtennisce', 'valebeach', 'vbjaguaribe',
   'vidativabt',
+  // Descobertos em busca pública em 20/12/2026 (padel/tênis com inscrição aberta):
+  'ligadasarenas', 'best_padel', 'sharx', 'parkarenaesportelazer',
+  'riomafrapadel', 'clubedobosque', 'cgt', 'biotenis',
 ];
 
 export interface LinkTorneioLetzPlay {
@@ -144,7 +147,7 @@ export function torneioFechadoParaMembros(texto: string): boolean {
 }
 
 /** Fatia de hubs do dia: prioritários sempre + rotação determinística dos demais. */
-export function hubsDoDia(hojeISO: string, tamanhoFatia = 36): string[] {
+export function hubsDoDia(hojeISO: string, tamanhoFatia = 54): string[] {
   const todos = Array.from(new Set(HUBS_CONHECIDOS_LETZPLAY));
   const restantes = todos.filter((h) => !HUBS_PRIORITARIOS_LETZPLAY.includes(h));
   const diaNumero = Math.floor(Date.parse(`${hojeISO}T12:00:00Z`) / 86400000);
@@ -206,21 +209,42 @@ export async function coletarTorneiosLetzPlayAuto(
   const fetchImpl = opcoes.fetchImpl ?? fetch;
   const hoje = opcoes.hojeISO ?? getTodayISO();
   const hubs = opcoes.hubs ?? hubsDoDia(hoje);
-  const maxDetalhes = opcoes.maxDetalhes ?? 48;
-  const pausaMs = opcoes.pausaMs ?? 250;
+  const maxDetalhes = opcoes.maxDetalhes ?? 72;
+  const pausaMs = opcoes.pausaMs ?? 120;
 
   let hubsOk = 0;
   let hubsFalha = 0;
   const candidatos = new Map<string, LinkTorneioLetzPlay>();
 
-  await emLotes(hubs, 4, pausaMs, async (hub) => {
-    const html = await fetchHtml(`https://letzplay.me/${hub}/tourneys`, fetchImpl);
+  await emLotes(hubs, 6, pausaMs, async (hub) => {
+    // Listagem oficial com filtro de inscrições abertas; fallback para a
+    // listagem clássica se o portal responder diferente. Hubs prioritários
+    // (federações/circuitos) também leem a página 2.
+    const paginas = [
+      `https://letzplay.me/${hub}/tournaments?filter=open`,
+      ...(HUBS_PRIORITARIOS_LETZPLAY.includes(hub)
+        ? [`https://letzplay.me/${hub}/tournaments?filter=open&page=2`]
+        : []),
+    ];
+    let html: string | null = null;
+    const linksHub: LinkTorneioLetzPlay[] = [];
+    for (const urlPagina of paginas) {
+      const pagina = await fetchHtml(urlPagina, fetchImpl);
+      if (pagina) {
+        html = pagina;
+        linksHub.push(...extrairLinksTorneiosHub(pagina));
+      }
+    }
+    if (!html) {
+      html = await fetchHtml(`https://letzplay.me/${hub}/tourneys`, fetchImpl);
+      if (html) linksHub.push(...extrairLinksTorneiosHub(html));
+    }
     if (!html) {
       hubsFalha += 1;
       return;
     }
     hubsOk += 1;
-    for (const link of extrairLinksTorneiosHub(html)) {
+    for (const link of linksHub) {
       // Só detalhe de torneio com categoria em andamento (inscrição aberta);
       // card sem essa informação também é tentado, o detalhe decide.
       if (link.categoriasAbertas === 0) continue;
@@ -241,7 +265,7 @@ export async function coletarTorneiosLetzPlayAuto(
   let semEsporte = 0;
   let detalhesFalha = 0;
 
-  await emLotes(listaCandidatos, 4, pausaMs, async (link) => {
+  await emLotes(listaCandidatos, 6, pausaMs, async (link) => {
     const html = await fetchHtml(link.url, fetchImpl);
     if (!html) {
       detalhesFalha += 1;

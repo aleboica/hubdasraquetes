@@ -18,7 +18,7 @@ respeitando robots.txt e com ritmo razoável de requisições.
 | OTicket Play | API pública de eventos | 06:00 |
 | Ranking BT | listagem pública (link LetzPlay) | 06:00 |
 | Sympla | busca pública por termos de raquete | 06:00 |
-| LetzPlay | hubs públicos `letzplay.me/<hub>/tourneys` em rotação diária (107 hubs conhecidos, federações/circuitos todo dia), detalhe só de torneio com inscrição aberta; descarta já começado, prazo vencido e fechado para membros | 06:20 |
+| LetzPlay | hubs públicos `letzplay.me/<hub>/tournaments?filter=open` em rotação de 2 dias (115 hubs conhecidos, federações/circuitos todo dia, página 2 nos prioritários), detalhe só de torneio com inscrição aberta; descarta já começado, prazo vencido e fechado para membros | 06:20 |
 
 Fonte que retorna 0 ou falha gera log `parcial`/`erro` com ALERTA no painel
 `/sincronizar` — nunca "ok" silencioso.
@@ -84,3 +84,37 @@ Fora do diretório, também avaliadas: SportScore (403/sem listagem — parceria
 Ticket Sports (sitemap quebrado, API só parceiros, sem flag aberto/fechado),
 Playtomic (sem massa no Brasil), Ranking Brasil/Mundo do Atleta, Pró Torneios
 e Placar.app (descoberta só no app — parceria/feed).
+
+## Diagnóstico de cobertura — 20/12/2026
+
+Cards por origem naquele dia: Tênis Integrado 119, LetzPlay 114, TorneioJá 41,
+COBRAPA 17, ITF/CBT 9, Sympla 5 (305 no total). Fontes monitoradas gerando
+zero, com causa verificada ao vivo:
+
+- **OTicket Play** — API pública viva, mas sem torneio de raquete futuro
+  (só corrida de rua). Zero genuíno; entra sozinho quando publicar raquete.
+- **Ranking BT** — gera (2 futuros), mas o link oficial é LetzPlay e o
+  torneio é fundido ao card do LetzPlay (sem duplicar). Contado lá.
+- **Pickleball Integrado/CBP** — calendário lido, só torneios finalizados
+  de 2026; temporada 2027 ainda não publicada no sistema.
+- **ITF Beach Tennis / World Tennis** — API pública bloqueada pelo anti-bot
+  (Incapsula) nos domínios itftennis.com e world.tennis; etapas brasileiras
+  seguem entrando via Tênis Integrado/CBT e LetzPlay (ex.: BT50 Uberaba
+  29–31/jan/2027 já existe no calendário ITF).
+- **FIP** — calendário 2026/2027 lido (robots permite `events-year`);
+  nenhuma etapa no Brasil anunciada.
+- **Tournify** — Explore lido (3 páginas); nenhum evento de raquete no
+  Brasil (base europeia).
+- **Pró Torneios** (fora do diretório) — tem página pública por torneio,
+  mas sem sitemap/listagem: pedir `sitemap.xml` de `/torneio/*` ou feed.
+  É a plataforma mais perto de destravar sem parceria pesada.
+- **SportScore, Gripo, Placar.app, Ranking Brasil, BoraProPlay, Ticket
+  Sports** — revalidados em 20/12/2026: sem listagem/API pública; parceria.
+- **RankedIn e Playtomic** — sem massa de torneios no Brasil hoje.
+- **CBBT/SPBT** — já coberto via LetzPlay (inscrições acontecem lá).
+
+Ampliações aplicadas em 20/12/2026: LetzPlay com filtro de inscrições
+abertas, página 2 nos hubs prioritários, rotação de 2 dias (115 hubs) e
+mais páginas de detalhe por rodada; Sympla com mais termos e cidades;
+FIP lendo ano corrente e seguinte; Tournify lendo 3 páginas do Explore;
+zeros genuínos deixaram de gerar falso ALERTA no painel.

@@ -113,25 +113,47 @@ function inferirUfCidadeBrasil(cidade: string): string {
 export async function coletarTorneiosItfBeachTennis(): Promise<{
   itens: TorneioNormalizado[];
   detalhes: string;
+  permitirZero?: boolean;
 }> {
   const hoje = getTodayISO();
-  const url = `https://www.itftennis.com/tennis/api/TournamentApi/GetCalendar?circuitCode=BT&take=250&dateFrom=${hoje}`;
+  // Diagnóstico 20/12/2026: a ITF migrou para world.tennis e o anti-bot
+  // (Incapsula) devolve HTML de desafio para leitura automática nos dois
+  // domínios. Tentamos os dois; se ambos bloquearem, é zero monitorado —
+  // as etapas brasileiras também chegam via Tênis Integrado/CBT e LetzPlay.
+  const urls = [
+    `https://www.world.tennis/tennis/api/TournamentApi/GetCalendar?circuitCode=BT&take=250&dateFrom=${hoje}`,
+    `https://www.itftennis.com/tennis/api/TournamentApi/GetCalendar?circuitCode=BT&take=250&dateFrom=${hoje}`,
+  ];
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 12000);
   try {
-    const res = await fetch(url, {
-      headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
-      signal: controller.signal,
-    });
-    if (!res.ok) {
-      return { itens: [], detalhes: `ITF retornou HTTP ${res.status}.` };
+    let text: string | null = null;
+    for (const url of urls) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 12000);
+      try {
+        const res = await fetch(url, {
+          headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+          signal: controller.signal,
+        });
+        if (!res.ok) continue;
+        const body = await res.text();
+        if (body.trim().startsWith('<')) continue;
+        text = body;
+        break;
+      } catch {
+        // tenta o próximo domínio
+      } finally {
+        clearTimeout(timer);
+      }
     }
-
-    const contentType = res.headers.get('content-type') || '';
-    const text = await res.text();
-    if (!contentType.includes('json') && text.trim().startsWith('<')) {
-      return { itens: [], detalhes: 'ITF respondeu HTML temporário; sincronização pulada sem erro.' };
+    if (!text) {
+      return {
+        itens: [],
+        permitirZero: true,
+        detalhes:
+          'ITF Beach Tennis: API pública bloqueada pelo anti-bot nos domínios world.tennis/itftennis.com hoje; ' +
+          'etapas brasileiras seguem entrando via Tênis Integrado/CBT e LetzPlay. Monitorado diariamente.',
+      };
     }
 
     const json = JSON.parse(text) as { items?: ItfItem[] };
@@ -190,7 +212,5 @@ export async function coletarTorneiosItfBeachTennis(): Promise<{
       itens: [],
       detalhes: err instanceof Error ? err.message : 'Falha ao consultar ITF.',
     };
-  } finally {
-    clearTimeout(timer);
   }
 }

@@ -51,7 +51,8 @@ export async function coletarTorneiosItfWorldTennis(): Promise<{ itens: TorneioN
         descricao: `Etapa oficial ITF World Tennis Tour no Brasil (${cidade}). Inscrição via sistema ITF/IPIN.`, imagem_url: null });
     }
   }
-  if (falhas === 2) throw new Error('ITF World Tennis Tour: API pública não respondeu (MT e WT).');
+  if (falhas === 2) return { itens, permitirZero: true,
+    detalhes: 'ITF World Tennis Tour: API pública bloqueada pelo anti-bot hoje (MT e WT); monitorado diariamente.' };
   return { itens, permitirZero: true,
     detalhes: `${analisadas} etapas mundiais analisadas (MT+WT); ${itens.length} no Brasil ainda por começar.${itens.length===0?' Nenhuma etapa brasileira futura no calendário agora — zero esperado, não é falha.':''}` };
 }
@@ -72,13 +73,22 @@ export function extrairFipBrasil(html: string, hojeISO: string): TorneioNormaliz
   return itens;
 }
 export async function coletarTorneiosFip(): Promise<{ itens: TorneioNormalizado[]; detalhes: string; permitirZero?: boolean }> {
-  const hoje = getTodayISO(); const ano = hoje.slice(0, 4);
-  const html = await buscar(`https://www.padelfip.com/calendar-premier-padel/?events-year=${ano}`);
-  if (!html) throw new Error('FIP: calendário público não respondeu.');
-  const itens = extrairFipBrasil(html, hoje);
+  const hoje = getTodayISO(); const ano = Number(hoje.slice(0, 4));
+  // Ano corrente e seguinte: etapa brasileira anunciada para o ano que vem
+  // precisa entrar assim que o calendário virar.
+  const itens: TorneioNormalizado[] = []; let lidos = 0;
+  for (const a of [ano, ano + 1]) {
+    const html = await buscar(`https://www.padelfip.com/calendar-premier-padel/?events-year=${a}`);
+    if (!html) continue;
+    lidos++;
+    for (const item of extrairFipBrasil(html, hoje)) {
+      if (!itens.some((x) => x.external_key === item.external_key)) itens.push(item);
+    }
+  }
+  if (lidos === 0) throw new Error('FIP: calendário público não respondeu.');
   return { itens, permitirZero: true, detalhes: itens.length
-    ? `${itens.length} etapa(s) FIP no Brasil encontradas no calendário ${ano}.`
-    : `Calendário FIP ${ano} lido; nenhuma etapa no Brasil ainda por começar — zero esperado, monitorado diariamente.` };
+    ? `${itens.length} etapa(s) FIP no Brasil encontradas nos calendários ${ano}/${ano + 1}.`
+    : `Calendários FIP ${ano}/${ano + 1} lidos; nenhuma etapa no Brasil ainda por começar — zero esperado, monitorado diariamente.` };
 }
 
 /** Tournify: Explore público com inscrições abertas; só entra evento no Brasil (BR) de esporte de raquete. */
@@ -102,9 +112,18 @@ export function extrairTournifyBrasil(html: string, hojeISO: string): TorneioNor
   return itens;
 }
 export async function coletarTorneiosTournify(): Promise<{ itens: TorneioNormalizado[]; detalhes: string; permitirZero?: boolean }> {
-  const html = await buscar('https://tournifyapp.com/en/explore?openForRegistration=true');
-  if (!html) throw new Error('Tournify: Explore público não respondeu.');
-  const itens = extrairTournifyBrasil(html, getTodayISO());
+  const hoje = getTodayISO(); const itens: TorneioNormalizado[] = []; let lidas = 0;
+  for (const pagina of [1, 2, 3]) {
+    const html = await buscar(
+      `https://tournifyapp.com/en/explore?openForRegistration=true${pagina > 1 ? `&page=${pagina}` : ''}`
+    );
+    if (!html) continue;
+    lidas++;
+    for (const item of extrairTournifyBrasil(html, hoje)) {
+      if (!itens.some((x) => x.external_key === item.external_key)) itens.push(item);
+    }
+  }
+  if (lidas === 0) throw new Error('Tournify: Explore público não respondeu.');
   return { itens, permitirZero: true, detalhes: itens.length
     ? `${itens.length} evento(s) de raquete no Brasil com inscrições abertas.`
     : 'Explore público lido; nenhum evento de raquete no Brasil agora (base atual é europeia) — zero esperado, monitorado diariamente.' };

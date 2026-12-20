@@ -15,13 +15,13 @@ const PILARES = [
     numero: '01',
     titulo: 'Radar Unificado',
     descricao:
-      'Sincroniza diariamente as fontes públicas oficiais (CBT, COBRAPA, ITF, CBP, TorneioJá, Ranking BT, OTicket Play e Sympla) em uma única linha do tempo.',
+      'A meta é todos os torneios abertos do Brasil. Hoje 12 fontes públicas são lidas todo dia — Tênis Integrado, LetzPlay, TorneioJá, COBRAPA, Sympla, Ranking BT, ITF, CBP, OTicket Play, FIP e Tournify — e cada torneio futuro entra automaticamente.',
   },
   {
     numero: '02',
-    titulo: 'Cobertura das Plataformas Fechadas',
+    titulo: 'Quem ainda não abre os dados',
     descricao:
-      'Para sites por arena ou com acesso restrito (LetzPlay, FIP, ITF Pro, RankedIn, CAASP, SPBT, Total Ticket, Tournify, Grippo e Bora Pro Play), reunimos atalhos diretos e curadoria contínua.',
+      'Gripo, BoraProPlay, RankedIn e outros apps sem listagem pública ficam no diretório com acesso direto, enquanto buscamos parceria/feed — e o organizador pode enviar a etapa aberta gratuitamente.',
   },
   {
     numero: '03',
@@ -89,14 +89,15 @@ export function ComoFuncionaSection({
             id="como-funciona-titulo"
             className="mt-3 text-3xl font-bold leading-[1.06] tracking-[-0.025em] text-[#F8F7F4] sm:text-5xl"
           >
-            Dezenas de plataformas. Um padrão de leitura.
+            Todos os sites de torneio. Um só lugar.
           </h2>
 
           <p className="mt-4 max-w-xl text-sm leading-relaxed text-[#D4D4D8] sm:text-base">
-            Cada federação, arena e sistema publica datas, categorias e valores de um jeito. O{' '}
-            <strong className="font-semibold text-[#F8F7F4]">Hub das Raquetes</strong> sincroniza
-            automaticamente todos os calendários abertos do Brasil e centraliza o acesso direto às
-            plataformas fechadas — sem intermediários.
+            Cada federação, arena e sistema publica datas e categorias de um jeito. O{' '}
+            <strong className="font-semibold text-[#F8F7F4]">Hub das Raquetes</strong> lê todo dia
+            as fontes públicas de torneios do Brasil, mostra só o que ainda vai começar e mantém
+            transparente, no diretório abaixo, quais fontes já geram torneios e quais ainda
+            dependem de parceria.
           </p>
 
           <dl className="mt-8 divide-y divide-white/10 border-t border-white/10">
@@ -132,8 +133,8 @@ export function ComoFuncionaSection({
                 Todas as fontes em um diretório transparente
               </h3>
               <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-[#A1A1AA] sm:text-sm">
-                Veja quais sites sincronizam automaticamente todos os dias no calendário e acesse
-                em 1 clique o calendário oficial das plataformas fechadas ou por arena.
+                12 fontes monitoradas diariamente e 5 em acesso direto, com a contagem real de
+                etapas de cada uma — sem número inventado.
               </p>
             </div>
 
