@@ -18,7 +18,13 @@ import type { TorneioNormalizado } from '../types.js';
 const USER_AGENT =
   'Mozilla/5.0 (compatible; HubDasRaquetesBot/1.0; +https://github.com/aleboica/hubdasraquetes)';
 
-const QUERIES_TICKET_SPORTS = ['beach+tennis', 'padel', 'pickleball', 'tenis'];
+// O calendario antigo (/Calendario/...) saiu do ar e devolve "Pagina nao
+// encontrada"; o novo (/calendar/filters) carrega os eventos via /api/, que o
+// robots.txt do site veda para robos. A descoberta fica como monitor honesto:
+// le a pagina publica do calendario e extrai links /e/ se um dia eles vierem
+// no HTML do servidor. A extracao de cidade/UF da pagina do evento (abaixo)
+// e o que garante que todo evento alcancado entre com o local real.
+const URL_CALENDARIO_TICKET_SPORTS = 'https://www.ticketsports.com.br/calendar/filters';
 
 async function fetchHtml(url: string, timeoutMs = 9000): Promise<string | null> {
   const controller = new AbortController();
@@ -42,8 +48,8 @@ async function fetchHtml(url: string, timeoutMs = 9000): Promise<string | null> 
 
 function extrairLinksTicketSports(html: string): string[] {
   const matches =
-    html.match(/https?:\/\/(?:www\.)?ticketsports\.com\.br\/e\/[a-z0-9-]+-\d+/gi) ?? [];
-  const relMatches = Array.from(html.matchAll(/href=["'](\/e\/[a-z0-9-]+-\d+)["']/gi)).map(
+    html.match(/https?:\/\/(?:www\.)?ticketsports\.com\.br\/e\/[^"'\s]+-\d+/gi) ?? [];
+  const relMatches = Array.from(html.matchAll(/href=["'](\/e\/[^"']+-\d+)["']/gi)).map(
     (m) => `https://www.ticketsports.com.br${m[1]}`
   );
   const todos = Array.from(new Set([...matches, ...relMatches]));
@@ -60,6 +66,52 @@ function extrairLinksTicketSports(html: string): string[] {
       slug.includes('tennis')
     );
   });
+}
+
+
+const CIDADES_INVALIDAS = new Set(['brasil', 'brazil', 'sn', 's/n', 'sem numero', 'a definir']);
+
+function cidadeValida(raw: string): string {
+  const cidade = raw.split(/\s[–—-]\s/).pop()!.replace(/\s+/g, ' ').trim().replace(/^[\s\-:,]+|[\s\-:,]+$/g, '');
+  if (cidade.length < 2 || cidade.length > 60) return '';
+  if (/\d/.test(cidade)) return '';
+  if (!/[A-Za-zÀ-ÿ]/.test(cidade)) return '';
+  if (CIDADES_INVALIDAS.has(normalizarTextoComparacao(cidade))) return '';
+  return cidade;
+}
+
+/**
+ * O Ticket Sports nao preenche addressLocality/addressRegion no JSON-LD:
+ * a cidade/UF vem dentro do texto do local, ex.:
+ * "Competition (Unidade Paulista): R. Cincinato Braga, 520, São Paulo, SP, Brasil"
+ * "Pajuçara: Avenida Doutor Antônio Gouveia, S/N, Maceió, AL, Brasil"
+ * Tambem aparece na meta og:description, no mesmo formato, e as vezes
+ * termina em CEP ou so na UF: "..., Águas da Prata, SP, 13890-001",
+ * "Parque do Capivari, Louveira, SP", "SALVADOR/BA", "Manaus - AM".
+ * So aceita com UF valida; sem evidencia em nenhum padrao, retorna null.
+ */
+export function extrairCidadeUFTicketSports(
+  texto: string
+): { cidade: string; estado: string } | null {
+  if (!texto) return null;
+  const padroes: RegExp[] = [
+    /,\s*([^,]{2,60}?),\s*([A-Z]{2})\s*,\s*(?:Brasil|Brazil)\b/g,
+    /,\s*([^,]{2,60}?),\s*([A-Z]{2})\s*,\s*\d{5}-?\d{3}\b/g,
+    /,\s*([^,]{2,60}?),\s*([A-Z]{2})\s*$/g,
+    /([^,:\/]{2,60}?)\s*\/\s*([A-Z]{2})\b/g,
+    /([^,:\-]{2,60}?)\s+-\s+([A-Z]{2})\b/g,
+    /([A-Za-zÀ-ÿ][^,:\-]{1,58}?)-([A-Z]{2})\b/g,
+  ];
+  for (const padrao of padroes) {
+    let ultimo: { cidade: string; estado: string } | null = null;
+    for (const m of texto.matchAll(padrao)) {
+      const estado = normalizarUFEstrita(m[2]);
+      const cidade = cidadeValida(m[1]);
+      if (estado && cidade) ultimo = { cidade, estado };
+    }
+    if (ultimo) return ultimo;
+  }
+  return null;
 }
 
 export function parseEventoTicketSportsHtml(
@@ -83,32 +135,81 @@ export function parseEventoTicketSportsHtml(
   let estado = '';
   let localNome = '';
 
+  let endereco: string | null = null;
+  const textosLocal: string[] = [];
+
   const scripts = html.matchAll(
     /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi
   );
   for (const s of scripts) {
     try {
-      const parsed = JSON.parse(s[1].trim()) as Record<string, unknown>;
-      const tipo = String(parsed['@type'] ?? '').toLowerCase();
-      if (!tipo.includes('event')) continue;
-      if (typeof parsed.name === 'string') titulo = stripHtml(parsed.name);
-      if (typeof parsed.description === 'string') descricao = stripHtml(parsed.description);
-      if (typeof parsed.startDate === 'string') dataInicio = normalizarDataISO(parsed.startDate);
-      if (typeof parsed.endDate === 'string') dataFim = normalizarDataISO(parsed.endDate);
-      if (typeof parsed.image === 'string') imagem = normalizarUrlSegura(parsed.image) ?? imagem;
-      if (parsed.location && typeof parsed.location === 'object') {
-        const loc = parsed.location as Record<string, unknown>;
-        if (typeof loc.name === 'string') localNome = stripHtml(loc.name);
-        if (loc.address && typeof loc.address === 'object') {
-          const addr = loc.address as Record<string, unknown>;
-          if (typeof addr.addressLocality === 'string') cidade = stripHtml(addr.addressLocality);
-          if (typeof addr.addressRegion === 'string') {
-            estado = normalizarUFEstrita(addr.addressRegion) ?? '';
+      const parsedRaw = JSON.parse(s[1].trim()) as Record<string, unknown>;
+      const candidatos: Record<string, unknown>[] = [parsedRaw];
+      if (Array.isArray(parsedRaw['@graph'])) {
+        for (const item of parsedRaw['@graph']) {
+          if (item && typeof item === 'object') candidatos.push(item as Record<string, unknown>);
+        }
+      }
+      for (const parsed of candidatos) {
+        const tipo = String(parsed['@type'] ?? '').toLowerCase();
+        if (!tipo.includes('event')) continue;
+        if (typeof parsed.name === 'string') titulo = stripHtml(parsed.name);
+        if (typeof parsed.description === 'string') descricao = stripHtml(parsed.description);
+        if (typeof parsed.startDate === 'string') dataInicio = normalizarDataISO(parsed.startDate);
+        if (typeof parsed.endDate === 'string') dataFim = normalizarDataISO(parsed.endDate);
+        if (typeof parsed.image === 'string') imagem = normalizarUrlSegura(parsed.image) ?? imagem;
+        if (Array.isArray(parsed.image) && typeof parsed.image[0] === 'string') {
+          imagem = normalizarUrlSegura(parsed.image[0]) ?? imagem;
+        }
+        const locais = Array.isArray(parsed.location) ? parsed.location : [parsed.location];
+        for (const locRaw of locais) {
+          if (typeof locRaw === 'string') {
+            textosLocal.push(stripHtml(locRaw));
+            continue;
+          }
+          if (!locRaw || typeof locRaw !== 'object') continue;
+          const loc = locRaw as Record<string, unknown>;
+          if (typeof loc.name === 'string') textosLocal.push(stripHtml(loc.name));
+          if (typeof loc.address === 'string') textosLocal.push(stripHtml(loc.address));
+          if (loc.address && typeof loc.address === 'object') {
+            const addr = loc.address as Record<string, unknown>;
+            if (typeof addr.name === 'string') textosLocal.push(stripHtml(addr.name));
+            if (typeof addr.streetAddress === 'string') textosLocal.push(stripHtml(addr.streetAddress));
+            if (typeof addr.addressLocality === 'string') cidade = stripHtml(addr.addressLocality);
+            if (typeof addr.addressRegion === 'string') {
+              estado = normalizarUFEstrita(addr.addressRegion) ?? '';
+            }
           }
         }
       }
     } catch {
       // ignora JSON-LD inválido
+    }
+  }
+
+  // Cidade/UF: primeiro os campos estruturados (quando existirem); depois o
+  // texto do local do JSON-LD; por ultimo a meta description, que repete o
+  // mesmo "Local: rua, Cidade, UF, Brasil". Nunca inventar.
+  if (!cidade || !estado) {
+    const fontes = [...textosLocal, meta('og:description'), meta('description')];
+    for (const fonte of fontes) {
+      const achado = extrairCidadeUFTicketSports(fonte);
+      if (achado) {
+        cidade = achado.cidade;
+        estado = achado.estado;
+        break;
+      }
+    }
+  }
+  // Nome do local e endereco a partir do texto "Local: rua, Cidade, UF, Brasil".
+  const textoLocalPrincipal = textosLocal.find((t) => t.includes(':')) ?? textosLocal[0] ?? '';
+  if (textoLocalPrincipal) {
+    const idx = textoLocalPrincipal.indexOf(':');
+    if (idx > 0 && idx < 80) {
+      localNome = textoLocalPrincipal.slice(0, idx).trim();
+      endereco = textoLocalPrincipal.slice(idx + 1).trim() || null;
+    } else {
+      localNome = textoLocalPrincipal;
     }
   }
 
@@ -142,7 +243,7 @@ export function parseEventoTicketSportsHtml(
     cidade,
     estado,
     local_nome: localNome,
-    endereco: null,
+    endereco,
     categorias: extrairCategorias(`${titulo} ${descricao}`, { semPadrao: true }),
     modalidades: extrairModalidades(`${titulo} ${descricao}`, esporte, { semPadrao: true }),
     plataforma_origem: 'Ticket Sports',
@@ -167,18 +268,12 @@ export async function coletarTorneiosTicketSports(maxEventos = 20): Promise<{
   const minDateD1 = getMinActiveDateISO();
   const linksSet = new Set<string>();
 
-  await Promise.all(
-    QUERIES_TICKET_SPORTS.map(async (q) => {
-      const html = await fetchHtml(
-        `https://www.ticketsports.com.br/Calendario/Todos-os-organizadores/Todos-os-estados/Todas-as-cidades/${q}/0,00/0,00/false/false`,
-        9000
-      );
-      if (!html) return;
-      for (const link of extrairLinksTicketSports(html)) {
-        linksSet.add(link);
-      }
-    })
-  );
+  const htmlCalendario = await fetchHtml(URL_CALENDARIO_TICKET_SPORTS, 9000);
+  if (htmlCalendario) {
+    for (const link of extrairLinksTicketSports(htmlCalendario)) {
+      linksSet.add(link);
+    }
+  }
 
   const candidatos = Array.from(linksSet).slice(0, maxEventos);
   const itens: TorneioNormalizado[] = [];
