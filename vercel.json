@@ -1,12 +1,12 @@
 {
   "crons": [
     {
-      "path": "/api/cron/daily-sync",
+      "path": "/api/sync-torneios",
       "schedule": "0 9 * * *"
     },
     {
       "path": "/api/sync-torneios?fonte=letzplay",
-      "schedule": "27 18 * * *"
+      "schedule": "20 9 * * *"
     }
   ],
   "rewrites": [
