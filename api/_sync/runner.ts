@@ -250,6 +250,25 @@ export async function executarSincronizacaoCompleta(
     details: `Sync matinal D+1 (>= ${minDateD1} BRT): +${totalInseridos} novos, ~${totalAtualizados} atualizados, =${totalDuplicados} duplicatas ignoradas, -${encerrados} expirados removidos.`,
   });
 
+  // Resumo visível nos logs da Vercel (medição por fonte sem abrir o painel).
+  console.log(
+    '[sync-geral] ' +
+      JSON.stringify({
+        total_encontrados: totalEncontrados,
+        total_inseridos: totalInseridos,
+        total_atualizados: totalAtualizados,
+        encerrados,
+        fontes: fontes.map((f) => ({
+          fonte: f.fonte,
+          encontrados: f.encontrados,
+          inseridos: f.inseridos,
+          atualizados: f.atualizados,
+          status: f.status,
+          detalhes: f.detalhes.slice(0, 220),
+        })),
+      })
+  );
+
   return {
     executado_em: new Date().toISOString(),
     fuso_horario: 'America/Sao_Paulo',
