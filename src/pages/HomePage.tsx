@@ -35,6 +35,7 @@ import {
   trackWhatsAppShare,
   type PeriodoFiltro,
 } from '@/lib/torneios';
+import { fotosDaLista } from '@/lib/fotos-esporte';
 import type { Torneio } from '@/types/database';
 import { Navbar } from '@/components/Navbar';
 import { TorneioCard } from '@/components/TorneioCard';
@@ -65,26 +66,30 @@ const FORMATOS_TORNEIO = [
 const LUGARES_STORAGE_KEY = 'hub_raquetes_lugares_procurados_v1';
 
 /** Fotos dos 4 esportes (hero em faixas diagonais, direção B). */
-const FOTOS_ESPORTES: { esporte: Esporte; src: string; alt: string }[] = [
+const FOTOS_ESPORTES: { esporte: Esporte; src: string; alt: string; posicao: string }[] = [
   {
     esporte: 'Beach Tennis',
     src: '/assets/img/esportes/beach-tennis.svg',
     alt: 'Jogador de Beach Tennis na areia',
+    posicao: 'object-[50%_30%]',
   },
   {
     esporte: 'Tênis',
     src: '/assets/img/esportes/tenis.svg',
     alt: 'Jogador de Tênis no saibro',
+    posicao: 'object-[38%_30%]',
   },
   {
     esporte: 'Padel',
     src: '/assets/img/esportes/padel.svg',
     alt: 'Jogador de Padel em quadra de vidro',
+    posicao: 'object-[55%_30%]',
   },
   {
     esporte: 'Pickleball',
     src: '/assets/img/esportes/pickleball.svg',
     alt: 'Jogador de Pickleball com a bola amarela',
+    posicao: 'object-[50%_35%]',
   },
 ];
 
@@ -674,24 +679,42 @@ export default function HomePage() {
    */
   const gruposPorData = useMemo(() => {
     const hoje = hojeSaoPaulo();
-    const grupos: { chave: string; rotulo: string; torneios: Torneio[] }[] = [];
-    const porChave = new Map<string, (typeof grupos)[number]>();
+    // Datas vizinhas com poucos torneios são juntadas numa faixa só até
+    // pelo menos 8, para a grade de 4 cards não ficar com linha vazia
+    // (ex.: Padel com 1 torneio por data). A data exata segue no card.
+    const porData: { data: string; torneios: Torneio[] }[] = [];
     for (const torneio of torneiosFiltrados.slice(0, limiteCards)) {
-      const chave = torneio.data_inicio;
-      let grupo = porChave.get(chave);
-      if (!grupo) {
-        grupo = {
-          chave,
-          rotulo: rotuloFaixaData(torneio.data_inicio, hoje),
-          torneios: [],
-        };
-        porChave.set(chave, grupo);
-        grupos.push(grupo);
+      const ultimo = porData[porData.length - 1];
+      if (ultimo && ultimo.data === torneio.data_inicio) {
+        ultimo.torneios.push(torneio);
+      } else {
+        porData.push({ data: torneio.data_inicio, torneios: [torneio] });
       }
-      grupo.torneios.push(torneio);
+    }
+    const grupos: { chave: string; rotulo: string; torneios: Torneio[] }[] = [];
+    for (const dia of porData) {
+      const atual = grupos[grupos.length - 1];
+      if (atual && atual.torneios.length < 8) {
+        atual.torneios.push(...dia.torneios);
+        atual.chave = `${atual.chave}_${dia.data}`;
+        const inicio = atual.torneios[0].data_inicio;
+        atual.rotulo = `${rotuloFaixaData(inicio, hoje)} a ${rotuloFaixaData(dia.data, hoje)}`;
+      } else {
+        grupos.push({
+          chave: dia.data,
+          rotulo: rotuloFaixaData(dia.data, hoje),
+          torneios: [...dia.torneios],
+        });
+      }
     }
     return grupos;
   }, [torneiosFiltrados, limiteCards]);
+
+  /** Foto de cada card na ordem da grade (banco por estado, sem repetir vizinhos). */
+  const fotosCards = useMemo(
+    () => fotosDaLista(gruposPorData.flatMap((g) => g.torneios)),
+    [gruposPorData]
+  );
 
   /** Quantos filtros do painel avançado estão ativos (badge do botão). */
   const filtrosAvancadosAtivos =
@@ -831,7 +854,7 @@ export default function HomePage() {
           )}
           aria-hidden="true"
         />
-        <div className="relative mx-auto grid max-w-7xl lg:grid-cols-[1.05fr_1fr]">
+        <div className="relative mx-auto grid max-w-7xl lg:grid-cols-[0.7fr_1fr]">
           {/* Texto + logo */}
           <div className="flex flex-col justify-center gap-5 px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
             <img
@@ -860,7 +883,7 @@ export default function HomePage() {
 
           {/* Faixas diagonais com foto de cada esporte */}
           <div
-            className="tema-fixo-escuro relative flex h-52 gap-1.5 overflow-hidden px-4 pb-6 sm:h-64 sm:px-6 lg:h-auto lg:min-h-[420px] lg:px-0 lg:py-0"
+            className="tema-fixo-escuro relative flex h-52 gap-1.5 overflow-hidden px-4 pb-6 sm:h-64 sm:px-6 lg:h-auto lg:min-h-[560px] lg:px-0 lg:py-0"
             aria-hidden="true"
           >
             {FOTOS_ESPORTES.map((foto, i) => (
@@ -876,7 +899,10 @@ export default function HomePage() {
                   src={foto.src}
                   alt=""
                   loading={i === 0 ? 'eager' : 'lazy'}
-                  className="absolute inset-0 h-full w-full skew-x-6 scale-[1.35] object-cover object-center opacity-90"
+                  className={cn(
+                    'absolute inset-0 h-full w-full skew-x-6 scale-[1.15] object-cover opacity-90 lg:scale-[1.08]',
+                    foto.posicao
+                  )}
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/10" />
                 <span
@@ -1754,11 +1780,12 @@ export default function HomePage() {
                       aria-hidden="true"
                     />
                   </div>
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                     {grupo.torneios.map((torneio) => (
                       <TorneioCard
                         key={torneio.id}
                         torneio={torneio}
+                        fotoSrc={fotosCards.get(torneio.id)}
                         onQuickView={(t) => setTorneioAtivo(t)}
                         isDark={isDark}
                       />

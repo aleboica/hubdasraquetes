@@ -19,20 +19,16 @@ import {
   trackWhatsAppShare,
 } from '@/lib/torneios';
 import { cn, sanitizeExternalUrl } from '@/lib/utils';
+import { fotoDoTorneio } from '@/lib/fotos-esporte';
 
 interface TorneioCardProps {
   torneio: Torneio;
   previewMode?: boolean;
   onQuickView?: (torneio: Torneio) => void;
   isDark?: boolean;
+  /** Foto calculada pela lista (banco por estado, sem repetir vizinhos). */
+  fotoSrc?: string;
 }
-
-const FOTO_POR_ESPORTE: Record<string, string> = {
-  'Beach Tennis': '/assets/img/esportes/beach-tennis.svg',
-  Tênis: '/assets/img/esportes/tenis.svg',
-  Padel: '/assets/img/esportes/padel.svg',
-  Pickleball: '/assets/img/esportes/pickleball.svg',
-};
 
 function formatDataBR(iso: string | null | undefined): string {
   if (!iso) return '';
@@ -112,6 +108,7 @@ export function TorneioCard({
   previewMode = false,
   onQuickView,
   isDark = false,
+  fotoSrc,
 }: TorneioCardProps) {
   const estilo = ESPORTE_ESTILOS[torneio.esporte] ?? ESPORTE_ESTILOS['Beach Tennis'];
   const safeInscricaoUrl = sanitizeExternalUrl(torneio.link_inscricao);
@@ -157,7 +154,7 @@ export function TorneioCard({
       {/* Foto da modalidade (direção B) */}
       <div className="tema-fixo-escuro relative h-28 shrink-0 overflow-hidden bg-gradient-to-br from-[#1B2A12] to-[#0A0A0A] sm:h-32">
         <img
-          src={FOTO_POR_ESPORTE[torneio.esporte] ?? FOTO_POR_ESPORTE['Beach Tennis']}
+          src={fotoSrc ?? fotoDoTorneio(torneio)}
           alt=""
           loading="lazy"
           className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
@@ -248,7 +245,7 @@ export function TorneioCard({
 
           <div className="min-w-0 flex-1">
             {previewMode ? (
-              <h3 className="text-base font-bold leading-snug text-[#F8F7F4] sm:text-lg">
+              <h3 className="line-clamp-2 min-h-[2.75rem] text-base font-bold leading-snug text-[#F8F7F4] sm:min-h-[3rem] sm:text-lg">
                 {torneio.titulo}
               </h3>
             ) : onQuickView ? (
@@ -257,13 +254,13 @@ export function TorneioCard({
                 onClick={() => onQuickView(torneio)}
                 className="block text-left cursor-pointer"
               >
-                <h3 className="text-base font-bold leading-snug text-[#F8F7F4] transition-colors group-hover:text-[#A3E635] sm:text-lg">
+                <h3 className="line-clamp-2 min-h-[2.75rem] text-base font-bold leading-snug text-[#F8F7F4] transition-colors group-hover:text-[#A3E635] sm:min-h-[3rem] sm:text-lg">
                   {torneio.titulo}
                 </h3>
               </button>
             ) : (
               <Link to={`/torneio/${torneio.id}`} className="block">
-                <h3 className="text-base font-bold leading-snug text-[#F8F7F4] transition-colors group-hover:text-[#A3E635] sm:text-lg">
+                <h3 className="line-clamp-2 min-h-[2.75rem] text-base font-bold leading-snug text-[#F8F7F4] transition-colors group-hover:text-[#A3E635] sm:min-h-[3rem] sm:text-lg">
                   {torneio.titulo}
                 </h3>
               </Link>
