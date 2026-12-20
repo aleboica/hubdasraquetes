@@ -4,9 +4,8 @@ import {
   getMinActiveDateISO,
   isTorneioVigenteD1,
   normalizarDataISO,
-  normalizarModalidadesPadrao,
   normalizarTextoComparacao,
-  normalizarUF,
+  normalizarUFEstrita,
 } from '../normalizer.js';
 import type { EsporteSync, TorneioNormalizado } from '../types.js';
 
@@ -19,6 +18,9 @@ interface RankedInTournament {
   StartDate?: string;
   EndDate?: string;
   City?: string;
+  State?: string;
+  Region?: string;
+  Address?: { City?: string; State?: string; Region?: string };
   Country?: string;
   CountryShort?: string;
   Sport?: number;
@@ -87,8 +89,14 @@ export async function coletarTorneiosRankedIn(): Promise<{
       const dataFim = normalizarDataISO(ev.EndDate) ?? dataInicio;
       if (!isTorneioVigenteD1(dataInicio, dataFim, minDateD1)) continue;
 
-      const cidade = (ev.City || 'São Paulo').trim();
-      const estado = normalizarUF('SP');
+      const cidade = (ev.City || ev.Address?.City || '').trim();
+      const estado =
+        normalizarUFEstrita(ev.State ?? '') ??
+        normalizarUFEstrita(ev.Region ?? '') ??
+        normalizarUFEstrita(ev.Address?.State ?? '') ??
+        normalizarUFEstrita(ev.Address?.Region ?? '');
+      // Sem cidade/UF informados pela API, não entra (nada de São Paulo/SP padrão).
+      if (!cidade || !estado) continue;
       const link =
         ev.JoinUrl ||
         ev.Url ||
@@ -101,13 +109,13 @@ export async function coletarTorneiosRankedIn(): Promise<{
         esporte,
         data_inicio: dataInicio,
         data_fim: dataFim,
-        prazo_inscricao: dataInicio,
+        prazo_inscricao: null,
         cidade,
         estado,
-        local_nome: `${cidade} · RankedIn`,
+        local_nome: '',
         endereco: null,
-        categorias: ['Iniciante', 'D', 'C', 'B', 'A', 'Open'],
-        modalidades: normalizarModalidadesPadrao([], esporte),
+        categorias: [],
+        modalidades: [],
         plataforma_origem: 'RankedIn',
         source_platform: 'rankedin',
         source_url: fullLink,
@@ -117,7 +125,7 @@ export async function coletarTorneiosRankedIn(): Promise<{
         link_inscricao: fullLink,
         valor_inscricao: null,
         premiacao: null,
-        descricao: `Torneio público listado na RankedIn (${cidade}).`,
+        descricao: null,
         imagem_url: null,
       });
     }

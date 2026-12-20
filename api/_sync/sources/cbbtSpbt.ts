@@ -1,10 +1,10 @@
 import {
+  extrairCategorias,
+  extrairModalidades,
   gerarExternalKey,
   getMinActiveDateISO,
   isTorneioVigenteD1,
   normalizarDataISO,
-  normalizarModalidadesPadrao,
-  normalizarUF,
   normalizarUFEstrita,
   normalizarUrlSegura,
   stripHtml,
@@ -62,8 +62,8 @@ export async function coletarTorneiosCbbtSpbt(): Promise<{
 
       if (!isTorneioVigenteD1(dataInicio, dataFim, minDateD1)) continue;
 
-      let cidade = 'São Paulo';
-      let estado = 'SP';
+      let cidade = '';
+      let estado = '';
       const mLocal = linha.match(
         /\b([A-ZÀ-Ú][A-Za-zÀ-ú'´`]+(?:\s+(?:de|da|do|das|dos|[A-ZÀ-Ú][A-Za-zÀ-ú'´`]+)){0,3})\s*[-/]\s*([A-Z]{2})\b/
       );
@@ -74,6 +74,8 @@ export async function coletarTorneiosCbbtSpbt(): Promise<{
           estado = uf;
         }
       }
+      // Sem cidade/UF na linha do calendário, a etapa não entra.
+      if (!cidade || !estado) continue;
 
       const titulo = linha
         .replace(mData[0], '')
@@ -92,13 +94,13 @@ export async function coletarTorneiosCbbtSpbt(): Promise<{
         esporte: 'Beach Tennis',
         data_inicio: dataInicio,
         data_fim: dataFim,
-        prazo_inscricao: dataInicio,
+        prazo_inscricao: null,
         cidade,
-        estado: normalizarUF(estado),
-        local_nome: `${cidade} · CBBT / SPBT Tour`,
+        estado,
+        local_nome: '',
         endereco: null,
-        categorias: ['Iniciante', 'D', 'C', 'B', 'A', 'Open'],
-        modalidades: normalizarModalidadesPadrao([], 'Beach Tennis'),
+        categorias: extrairCategorias(linha, { semPadrao: true }),
+        modalidades: extrairModalidades(linha, 'Beach Tennis', { semPadrao: true }),
         plataforma_origem: 'CBBT / SPBT Tour',
         source_platform: 'cbbt_spbt',
         source_url: link,
@@ -107,8 +109,8 @@ export async function coletarTorneiosCbbtSpbt(): Promise<{
         verification_status: 'verified',
         link_inscricao: link,
         valor_inscricao: null,
-        premiacao: 'Etapa oficial CBBT / SPBT Tour',
-        descricao: 'Etapa listada no calendário público da Confederação Brasileira de Beach Tennis (CBBT).',
+        premiacao: null,
+        descricao: null,
         imagem_url: null,
       });
     }

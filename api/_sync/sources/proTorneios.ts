@@ -6,8 +6,6 @@ import {
   getMinActiveDateISO,
   isTorneioVigenteD1,
   normalizarDataISO,
-  normalizarModalidadesPadrao,
-  normalizarUF,
   normalizarUFEstrita,
   normalizarUrlSegura,
   stripHtml,
@@ -88,8 +86,8 @@ export async function coletarTorneiosProTorneios(maxEventos = 16): Promise<{
         const dataInicio = mData ? normalizarDataISO(`${mData[1]}/${mData[2]}/${mData[3]}`) : null;
         if (!dataInicio || !isTorneioVigenteD1(dataInicio, dataInicio, minDateD1)) return null;
 
-        let cidade = 'São Paulo';
-        let estado = 'SP';
+        let cidade = '';
+        let estado = '';
         const mLocal = texto.match(
           /\b([A-ZÀ-Ú][A-Za-zÀ-ú'´`]+(?:\s+(?:de|da|do|das|dos|[A-ZÀ-Ú][A-Za-zÀ-ú'´`]+)){0,3})\s*[-/]\s*([A-Z]{2})\b/
         );
@@ -100,6 +98,8 @@ export async function coletarTorneiosProTorneios(maxEventos = 16): Promise<{
             estado = uf;
           }
         }
+        // Sem cidade/UF com evidência na página, não entra (nada de SP padrão).
+        if (!cidade || !estado) return null;
 
         const safeUrl = normalizarUrlSegura(url) ?? url;
         return {
@@ -108,16 +108,13 @@ export async function coletarTorneiosProTorneios(maxEventos = 16): Promise<{
           esporte,
           data_inicio: dataInicio,
           data_fim: dataInicio,
-          prazo_inscricao: dataInicio,
+          prazo_inscricao: null,
           cidade,
-          estado: normalizarUF(estado),
-          local_nome: `${cidade} - ${normalizarUF(estado)}`,
+          estado,
+          local_nome: '',
           endereco: null,
-          categorias: extrairCategorias(`${titulo} ${descricao}`),
-          modalidades: normalizarModalidadesPadrao(
-            extrairModalidades(`${titulo} ${descricao}`, esporte),
-            esporte
-          ),
+          categorias: extrairCategorias(`${titulo} ${descricao}`, { semPadrao: true }),
+          modalidades: extrairModalidades(`${titulo} ${descricao}`, esporte, { semPadrao: true }),
           plataforma_origem: 'Pró Torneios',
           source_platform: 'pro_torneios',
           source_url: safeUrl,

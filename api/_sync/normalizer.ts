@@ -518,7 +518,7 @@ export function normalizarModalidadesPadrao(
   return Array.from(new Set(out));
 }
 
-export function extrairCategorias(texto: string): string[] {
+export function extrairCategorias(texto: string, opcoes: { semPadrao?: boolean } = {}): string[] {
   const norm = normalizarTextoComparacao(texto);
   const cats: string[] = [];
 
@@ -531,10 +531,15 @@ export function extrairCategorias(texto: string): string[] {
   if (/\b40\+|master\s*40\b/.test(norm)) cats.push('40+');
   if (/\b50\+|master\s*50\b/.test(norm)) cats.push('50+');
 
-  return cats.length > 0 ? Array.from(new Set(cats)) : ['Iniciante', 'C', 'B', 'Open'];
+  if (cats.length > 0) return Array.from(new Set(cats));
+  return opcoes.semPadrao ? [] : ['Iniciante', 'C', 'B', 'Open'];
 }
 
-export function extrairModalidades(texto: string, esporte?: EsporteSync | null): string[] {
+export function extrairModalidades(
+  texto: string,
+  esporte?: EsporteSync | null,
+  opcoes: { semPadrao?: boolean } = {}
+): string[] {
   const norm = normalizarTextoComparacao(texto);
   const mods: string[] = [];
   if (norm.includes('simples')) mods.push('Simples');
@@ -551,6 +556,7 @@ export function extrairModalidades(texto: string, esporte?: EsporteSync | null):
   }
   if (mods.length === 0 && norm.includes('dupla')) mods.push('Dupla Masculina', 'Dupla Feminina');
   if (mods.length > 0) return Array.from(new Set(mods));
+  if (opcoes.semPadrao) return [];
   if (esporte === 'Tênis') {
     return ['Simples', 'Dupla Masculina', 'Dupla Feminina'];
   }

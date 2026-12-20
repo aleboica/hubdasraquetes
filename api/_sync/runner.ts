@@ -25,6 +25,7 @@ import type { SyncRunReport, SyncSourceSummary, TorneioNormalizado } from './typ
 interface FonteColeta {
   nome: string;
   slug: string;
+  naoInventarModalidades?: boolean;
   executar: () => Promise<{ itens: TorneioNormalizado[]; detalhes: string; permitirZero?: boolean }>;
 }
 
@@ -94,21 +95,25 @@ export async function executarSincronizacaoCompleta(
     {
       nome: 'Ticket Sports (web pública)',
       slug: 'ticket_sports',
+      naoInventarModalidades: true,
       executar: () => coletarTorneiosTicketSports(20),
     },
     {
       nome: 'RankedIn (Brasil público)',
       slug: 'rankedin',
+      naoInventarModalidades: true,
       executar: () => coletarTorneiosRankedIn(),
     },
     {
       nome: 'CBBT / SPBT Tour (calendário público)',
       slug: 'cbbt_spbt',
+      naoInventarModalidades: true,
       executar: () => coletarTorneiosCbbtSpbt(),
     },
     {
       nome: 'Pró Torneios (páginas públicas)',
       slug: 'pro_torneios',
+      naoInventarModalidades: true,
       executar: () => coletarTorneiosProTorneios(16),
     },
   ];
@@ -141,6 +146,7 @@ export async function executarSincronizacaoCompleta(
         ingestionMethod: 'api_feed',
         verificationStatus: 'verified',
         sourcePlatformOverride: f.slug,
+        naoInventarModalidades: f.naoInventarModalidades,
       });
       totalDuplicados += duplicados;
 

@@ -7,9 +7,7 @@ import {
   getMinActiveDateISO,
   isTorneioVigenteD1,
   normalizarDataISO,
-  normalizarModalidadesPadrao,
   normalizarTextoComparacao,
-  normalizarUF,
   normalizarUFEstrita,
   normalizarUrlSegura,
   pareceTorneioEsportivo,
@@ -64,7 +62,7 @@ function extrairLinksTicketSports(html: string): string[] {
   });
 }
 
-function parseEventoTicketSportsHtml(
+export function parseEventoTicketSportsHtml(
   html: string,
   url: string,
   minDateD1: string
@@ -81,8 +79,8 @@ function parseEventoTicketSportsHtml(
   let imagem = normalizarUrlSegura(meta('og:image') || meta('twitter:image'));
   let dataInicio: string | null = null;
   let dataFim: string | null = null;
-  let cidade = 'São Paulo';
-  let estado = 'SP';
+  let cidade = '';
+  let estado = '';
   let localNome = '';
 
   const scripts = html.matchAll(
@@ -105,7 +103,7 @@ function parseEventoTicketSportsHtml(
           const addr = loc.address as Record<string, unknown>;
           if (typeof addr.addressLocality === 'string') cidade = stripHtml(addr.addressLocality);
           if (typeof addr.addressRegion === 'string') {
-            estado = normalizarUFEstrita(addr.addressRegion) ?? estado;
+            estado = normalizarUFEstrita(addr.addressRegion) ?? '';
           }
         }
       }
@@ -125,6 +123,9 @@ function parseEventoTicketSportsHtml(
     if (dm) dataInicio = normalizarDataISO(`${dm[1]}/${dm[2]}/${dm[3]}`);
   }
   if (!dataInicio) return null;
+  // Cidade/UF são essenciais: sem evidência na página, o torneio não entra
+  // (nunca preencher São Paulo/SP por padrão).
+  if (!cidade || !estado) return null;
   const dataFimFinal = dataFim ?? dataInicio;
   if (!isTorneioVigenteD1(dataInicio, dataFimFinal, minDateD1)) return null;
 
@@ -137,16 +138,13 @@ function parseEventoTicketSportsHtml(
     esporte,
     data_inicio: dataInicio,
     data_fim: dataFimFinal,
-    prazo_inscricao: dataInicio,
+    prazo_inscricao: null,
     cidade,
-    estado: normalizarUF(estado),
-    local_nome: localNome || `${cidade} - ${normalizarUF(estado)}`,
+    estado,
+    local_nome: localNome,
     endereco: null,
-    categorias: extrairCategorias(`${titulo} ${descricao}`),
-    modalidades: normalizarModalidadesPadrao(
-      extrairModalidades(`${titulo} ${descricao}`, esporte),
-      esporte
-    ),
+    categorias: extrairCategorias(`${titulo} ${descricao}`, { semPadrao: true }),
+    modalidades: extrairModalidades(`${titulo} ${descricao}`, esporte, { semPadrao: true }),
     plataforma_origem: 'Ticket Sports',
     source_platform: 'ticket_sports',
     source_url: url,
