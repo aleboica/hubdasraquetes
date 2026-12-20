@@ -232,12 +232,16 @@ export async function coletarTorneiosLetzPlayAuto(
   let hubsFalha = 0;
   let hubsBloqueados = 0;
   let linksExtraidos = 0;
+  let hubsSemLinks = 0;
+  let embedTentados = 0;
+  let embedOk = 0;
+  let paginasLogin = 0;
+  let paginasChallenge = 0;
   const hubsLidos: string[] = [];
-  let amostraListagem = '';
   const candidatos = new Map<string, LinkTorneioLetzPlay>();
 
   const rodadaHubs = await emLotes(hubs, 2, pausaMs, async (hub) => {
-    const { html, status } = await fetchHtml(`https://embed.letzplay.me/${hub}/tourneys`, fetchImpl);
+    const { html, status } = await fetchHtml(`https://letzplay.me/${hub}/tourneys`, fetchImpl);
     if (!html) {
       hubsFalha += 1;
       if (status === 403 || status === 429) hubsBloqueados += 1;
@@ -245,8 +249,26 @@ export async function coletarTorneiosLetzPlayAuto(
     }
     hubsOk += 1;
     hubsLidos.push(hub);
-    if (!amostraListagem) amostraListagem = stripHtml(html).replace(/\s+/g, ' ').slice(0, 240);
-    const links = extrairLinksTorneiosHub(html);
+    let links = extrairLinksTorneiosHub(html);
+    if (links.length === 0) {
+      hubsSemLinks += 1;
+      const lower = html.toLowerCase();
+      if (lower.includes('realizar o login') || lower.includes('sign in')) paginasLogin += 1;
+      if (lower.includes('just a moment') || lower.includes('challenge') || lower.includes('cf-chl')) {
+        paginasChallenge += 1;
+      }
+      // Listagem principal sem links (JS/login): tenta a listagem embed,
+      // feita para ser incorporada em sites de terceiros, uma vez por hub.
+      embedTentados += 1;
+      const embed = await fetchHtml(`https://embed.letzplay.me/${hub}/tourneys`, fetchImpl);
+      if (embed.html) {
+        const linksEmbed = extrairLinksTorneiosHub(embed.html);
+        if (linksEmbed.length > 0) {
+          embedOk += 1;
+          links = linksEmbed;
+        }
+      }
+    }
     linksExtraidos += links.length;
     for (const link of links) {
       // Só detalhe de torneio com categoria em andamento (inscrição aberta);
@@ -276,7 +298,7 @@ export async function coletarTorneiosLetzPlayAuto(
   let detalhesLidos = 0;
 
   const rodadaDetalhes = await emLotes(listaCandidatos, 2, pausaMs, async (link) => {
-    const { html, status } = await fetchHtml(link.url.replace('https://letzplay.me/', 'https://embed.letzplay.me/'), fetchImpl);
+    const { html, status } = await fetchHtml(link.url, fetchImpl);
     if (!html) {
       detalhesFalha += 1;
       if (status === 403 || status === 429) detalhesBloqueados += 1;
@@ -342,7 +364,9 @@ export async function coletarTorneiosLetzPlayAuto(
     `LetzPlay automático: ${hubsOk}/${hubs.length} hubs públicos lidos hoje ` +
     `(${hubsFalha} sem resposta, ${hubsBloqueados} bloqueios 403/429, ` +
     `${rodadaHubs.pulados} pulados por orçamento de tempo), ` +
-    `${linksExtraidos} links de torneio nas listagens, ` +
+    `${linksExtraidos} links de torneio nas listagens ` +
+    `(${hubsSemLinks} hubs lidos sem links, ${paginasLogin} com login, ` +
+    `${paginasChallenge} com challenge, embed ${embedOk}/${embedTentados} com links), ` +
     `${candidatos.size} candidatos com inscrição aberta, ` +
     `${detalhesLidos}/${listaCandidatos.length} páginas de detalhe lidas ` +
     `(${detalhesFalha} falhas, ${detalhesBloqueados} bloqueios 403/429, ` +
@@ -351,7 +375,7 @@ export async function coletarTorneiosLetzPlayAuto(
     `descartados: ${jaComecados} já começados/prazo vencido, ${fechadosMembros} fechados para membros, ` +
     `${semLocal} sem cidade/UF na página, ${semInscricaoAberta} sem inscrição aberta comprovada, ` +
     `${semEsporte} sem esporte identificável. ` +
-    `hubs lidos: ${hubsLidos.join(', ')}. Amostra da 1a listagem: ${amostraListagem} ` +
+    `hubs lidos: ${hubsLidos.join(', ')}. ` +
     `Rotação diária (${HUBS_CONHECIDOS_LETZPLAY.length} hubs conhecidos), ` +
     `concorrência 2, pausa ${pausaMs}ms, ${Math.round((Date.now() - inicioMs) / 1000)}s de coleta.`;
 

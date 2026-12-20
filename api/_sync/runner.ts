@@ -14,7 +14,7 @@ import { coletarTorneiosPlaytomic, coletarTorneiosSportScore } from './sources/m
 import { coletarTorneiosPlacar } from './sources/placar.js';
 import { coletarTorneiosCsvFeeds } from './sources/csvFeed.js';
 import { coletarTorneiosItfBeachTennis } from './sources/itfBeachTennis.js';
-import { coletarTorneiosLetzPlayAuto, HUBS_CONHECIDOS_LETZPLAY } from './sources/letzPlayAuto.js';
+import { coletarTorneiosLetzPlayAuto } from './sources/letzPlayAuto.js';
 import { coletarTorneiosFip, coletarTorneiosItfWorldTennis, coletarTorneiosTournify } from './sources/internacionais.js';
 import { coletarTorneiosOTicketPlay } from './sources/oticketPlay.js';
 import { coletarTorneiosPickleballIntegrado } from './sources/pickleballIntegrado.js';
@@ -155,7 +155,10 @@ export async function executarSincronizacaoCompleta(
   const fonteLetzPlay: FonteColeta = {
     nome: 'LetzPlay (hubs públicos)',
     slug: 'letzplay',
-    executar: () => coletarTorneiosLetzPlayAuto({ hubs: HUBS_CONHECIDOS_LETZPLAY }),
+    naoInventarModalidades: true,
+    // Rotação diária de hubs (padrão restaurado): ler todos os 107 hubs
+    // numa rodada multiplicou os 403 (97 bloqueios em 20/12 22h56 UTC).
+    executar: () => coletarTorneiosLetzPlayAuto(),
   };
 
   if (process.env.SYNC_CSV_URLS && process.env.SYNC_CSV_URLS.trim().length > 0) {

@@ -107,6 +107,28 @@ describe('LetzPlay automático — hubs públicos', () => {
     assert.match(detalhes, /1 sem cidade\/UF/);
   });
 
+  it('listagem principal sem links cai para a listagem embed do hub', async () => {
+    const paginas: Record<string, string> = {
+      'https://letzplay.me/CBBT/tourneys': '<html><body>Para continuar é necessário realizar o login</body></html>',
+      'https://embed.letzplay.me/CBBT/tourneys':
+        '<a href="/CBBT/tourneys/111"><img alt="Open Beach Tennis Futuro - Campinas / SP"></a><p>10 Categorias · 10 em andamento</p>',
+      'https://letzplay.me/CBBT/tourneys/111': detalheHtml(
+        'Open Beach Tennis Futuro - Campinas / SP',
+        '<p>Inscrições até 10/jan e Jogos de 17/jan até 19/jan</p>' +
+          '<h3 class="subtitle-label">Endereço</h3><div class="row"><p>Arena X - Campinas - SP</p></div>'
+      ),
+    };
+    const fetchImpl = (async (url: string) => {
+      const body = paginas[String(url)];
+      return { ok: Boolean(body), status: body ? 200 : 404, text: async () => body ?? '' } as Response;
+    }) as typeof fetch;
+    const { itens, detalhes } = await coletarTorneiosLetzPlayAuto({
+      fetchImpl, hojeISO: HOJE, hubs: ['CBBT'], pausaMs: 0,
+    });
+    assert.equal(itens.length, 1);
+    assert.match(detalhes, /embed 1\/1 com links/);
+  });
+
   it('falha alto quando nenhum hub responde (nada de zero silencioso)', async () => {
     const fetchImpl = (async () =>
       ({ ok: false, status: 403, text: async () => '' }) as Response) as typeof fetch;
