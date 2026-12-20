@@ -195,7 +195,18 @@ export async function executarSincronizacaoCompleta(
       };
       console.log('[limpeza-localizacao] ' + JSON.stringify(limpezaLocalizacao));
     } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
       console.error('[Hub das Raquetes] Limpeza localização/data falhou:', err);
+      await registrarIngestionLog({
+        source_platform: 'limpeza_localizacao',
+        ingestion_method: 'api_feed',
+        status: 'error',
+        received_count: 0,
+        inserted_count: 0,
+        updated_count: 0,
+        skipped_duplicates: 0,
+        details: `Limpeza localização/data falhou: ${msg}`,
+      }).catch(() => undefined);
     }
   }
 
