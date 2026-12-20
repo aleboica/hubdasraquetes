@@ -331,6 +331,7 @@ export async function atualizarTorneioExistente(
       source_platform = ${sourcePlatform},
       source_url = ${torneio.link_inscricao},
       verification_status = ${verificationStatus},
+      status = CASE WHEN ${verificationStatus} = 'verified' THEN 'publicado' ELSE status END,
       dedupe_key = ${dedupeKey},
       ultima_sincronizacao = now()
     WHERE id = ${torneioId}::uuid

@@ -144,7 +144,7 @@ export function EnvioRapidoTorneioModal({
     if (parsed.link_inscricao) setLinkInscricao(parsed.link_inscricao);
 
     setAbaCaptura('formulario');
-    setAvisoInfo('Dados extraídos do texto. Confira, complete prazo/categorias/formatos e envie para conferência.');
+    setAvisoInfo('Dados extraídos do texto. Confira e complete prazo, categorias e formatos. Torneio válido entra no ar automaticamente.');
   }
 
   async function handleLerUrlPublica() {
@@ -243,14 +243,17 @@ export function EnvioRapidoTorneioModal({
         return;
       }
 
-      if (res.updated) {
-        setConcluidoMsg('Informações do torneio atualizadas com sucesso no calendário!');
-      } else if (res.duplicados && res.duplicados > 0 && !res.inseridos) {
+      if (res.publicadoAutomatico) {
         setConcluidoMsg(
-          'Este torneio já estava no calendário (dedupe_key) e teve as informações complementadas!'
+          res.updated
+            ? 'Correção publicada automaticamente no calendário.'
+            : 'Torneio publicado automaticamente no calendário.'
         );
       } else {
-        setConcluidoMsg('Recebido para conferência. Depois de confirmado, o torneio entra no calendário.');
+        setConcluidoMsg(
+          'Recebido. Este envio precisa de conferência antes de entrar no calendário' +
+            (res.motivosConferencia?.length ? `: ${res.motivosConferencia[0]}` : '.')
+        );
       }
 
       onSucesso?.();
@@ -282,7 +285,7 @@ export function EnvioRapidoTorneioModal({
                 : 'Enviar ou importar torneio gratuitamente'}
             </h2>
             <p className="mt-1 text-xs text-[#A1A1AA] sm:text-sm">
-              Ideal para etapas do BoraProPlay, Gripo, SportScore, Placar.app, Pró Torneios, CBBT/SPBT e arenas.
+              Torneio válido entra no ar automaticamente. Envio suspeito passa por conferência antes de publicar.
             </p>
           </div>
 
@@ -335,7 +338,7 @@ export function EnvioRapidoTorneioModal({
               rows={7}
               value={textoSocial}
               onChange={(e) => setTextoSocial(e.target.value)}
-              placeholder={`Exemplo:\n🏆 2º Open Arena Beach\n📅 20 a 22/03/2027\n📍 Arena Beach - Campinas/SP\n🎾 Beach Tennis — Dupla Masculina, Feminina, Mista e Super 8\nCategorias: Iniciante, D, C, B e Open\nInscrições no BoraProPlay: https://boraproplay.com.br/...`}
+              placeholder={`Exemplo:\n2º Open Arena Beach\n20 a 22/03/2027\nArena Beach - Campinas/SP\nBeach Tennis — Dupla Masculina, Feminina, Mista e Super 8\nCategorias: Iniciante, D, C, B e Open\nLink oficial de inscrição: https://...`}
               className="w-full rounded-2xl border border-white/15 bg-[#0A0A0A] p-3.5 text-sm text-[#F8F7F4] placeholder:text-white/35 focus:border-[#A3E635] focus:outline-none"
             />
             {erro && (
@@ -399,7 +402,7 @@ export function EnvioRapidoTorneioModal({
                       setPlataformaOrigem(det);
                     }
                   }}
-                  placeholder="https://protorneios.com.br/... ou link do app/Instagram"
+                  placeholder="https://link-oficial-de-inscricao..."
                   className="h-11 flex-1 rounded-xl border border-white/15 bg-[#0A0A0A] px-3.5 text-sm text-[#F8F7F4] placeholder:text-white/35 focus:border-[#A3E635] focus:outline-none"
                 />
                 <button
@@ -615,7 +618,7 @@ export function EnvioRapidoTorneioModal({
               </div>
               <div>
                 <label htmlFor="er-contato" className="block text-xs font-semibold text-[#D4D4D8]">Contato do organizador *</label>
-                <input id="er-contato" type="text" required value={contatoOrganizador} onChange={(e) => setContatoOrganizador(e.target.value)} placeholder="WhatsApp ou e-mail (só para conferência)" className="mt-1 h-11 w-full rounded-xl border border-white/15 bg-[#0A0A0A] px-3.5 text-sm text-[#F8F7F4] placeholder:text-white/35 focus:border-[#A3E635] focus:outline-none" />
+                <input id="er-contato" type="text" required value={contatoOrganizador} onChange={(e) => setContatoOrganizador(e.target.value)} placeholder="WhatsApp ou e-mail (não aparece no site)" className="mt-1 h-11 w-full rounded-xl border border-white/15 bg-[#0A0A0A] px-3.5 text-sm text-[#F8F7F4] placeholder:text-white/35 focus:border-[#A3E635] focus:outline-none" />
               </div>
             </div>
             <label className="flex items-start gap-2.5 text-sm text-[#D4D4D8]">
@@ -641,7 +644,7 @@ export function EnvioRapidoTorneioModal({
                 ) : (
                   <Send className="h-4 w-4" />
                 )}
-                {modoCorrecao ? 'Enviar correção' : 'Enviar para conferência'}
+                {modoCorrecao ? 'Publicar correção' : 'Publicar torneio'}
               </button>
             </div>
           </form>

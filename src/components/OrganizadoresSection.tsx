@@ -104,7 +104,7 @@ export function OrganizadoresSection({ onEnviarTorneio }: OrganizadoresSectionPr
       setDetalhes('');
       setStatusMsg({
         tipo: 'ok',
-        texto: `Recebido! Vamos conferir as informações antes de publicar. Guarde a referência ${referencia} para falar com a gente sobre este envio.`,
+        texto: `Recebido por e-mail para conferência manual. Para entrar no ar automaticamente, use o envio rápido de 30 segundos. Guarde a referência ${referencia}.`,
       });
     } catch {
       setStatusMsg({
@@ -228,10 +228,10 @@ export function OrganizadoresSection({ onEnviarTorneio }: OrganizadoresSectionPr
               )}
               <div className="sm:col-span-2">
                 <Button type="submit" variant="lime" size="lg" disabled={enviando} className="h-12 w-full rounded-full bg-[#A3E635] font-bold text-[#0A0A0A] hover:bg-[#84CC16] sm:w-auto sm:px-8">
-                  {enviando ? <><Loader2 className="h-4 w-4 animate-spin" /> Enviando...</> : <><Send className="h-4 w-4" /> Enviar etapa para conferência</>}
+                  {enviando ? <><Loader2 className="h-4 w-4 animate-spin" /> Enviando...</> : <><Send className="h-4 w-4" /> Enviar por e-mail para conferência</>}
                 </Button>
                 <p className="mt-3 text-[11px] leading-relaxed text-[#A1A1AA]">
-                  As informações são conferidas antes de publicar. Seus dados de contato são usados só para retorno sobre este envio.
+                  Este formulário por e-mail é conferido manualmente. No envio rápido de 30 segundos, torneio válido entra no ar automaticamente. Seu contato é usado só para retorno sobre este envio.
                 </p>
               </div>
             </form>

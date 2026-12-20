@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from 'node:crypto';
 import { getSql } from './db.js';
 import {
   gerarDedupeKey,
@@ -28,6 +29,8 @@ async function garantirTabelaRevisoes() {
       atualizado_em timestamptz NOT NULL DEFAULT now()
     )
   `;
+  await sql`ALTER TABLE torneio_revisoes ADD COLUMN IF NOT EXISTS motivo_fila text`;
+  await sql`ALTER TABLE torneio_revisoes ADD COLUMN IF NOT EXISTS publicacao_automatica boolean NOT NULL DEFAULT false`;
   return sql;
 }
 
@@ -86,6 +89,216 @@ export function validarDadosAprovacao(
       local_nome: torneio.local_nome,
     }),
   };
+}
+
+
+export interface ContextoEnvioAutomatico {
+  duplicado?: string | null;
+  enviosRecentesContato?: number;
+  enviosRecentesIp?: number;
+}
+
+export interface DecisaoEnvioAutomatico {
+  publicarAutomaticamente: boolean;
+  motivosFila: string[];
+  torneio: TorneioNormalizado | null;
+  dedupeKey: string | null;
+  erroFatal: string | null;
+}
+
+const ENCURTADORES = new Set([
+  'bit.ly','tinyurl.com','t.co','goo.gl','ow.ly','is.gd','buff.ly','cutt.ly','rebrand.ly','shorturl.at','encurtador.dev','l1nq.com','abre.ai','shre.ink'
+]);
+
+function textoComparacao(valor: string): string {
+  return valor.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+function motivosLinkSuspeito(link: string): string[] {
+  const motivos: string[] = [];
+  let url: URL;
+  try { url = new URL(link); } catch { return ['Link oficial inválido.']; }
+  const host = url.hostname.toLowerCase().replace(/^www\./, '');
+  if (url.protocol !== 'https:') motivos.push('Link oficial sem HTTPS.');
+  if (url.username || url.password) motivos.push('Link oficial com credencial embutida.');
+  if (ENCURTADORES.has(host)) motivos.push('Link encurtado: não dá para confirmar o destino oficial.');
+  if (host === 'localhost' || host.endsWith('.local') || /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(':')) {
+    motivos.push('Link oficial com endereço estranho.');
+  }
+  if (!host.includes('.')) motivos.push('Link oficial com domínio incompleto.');
+  if (host.startsWith('xn--') || host.includes('.xn--')) motivos.push('Link oficial com domínio codificado para conferência.');
+  return motivos;
+}
+
+function motivosTextoFechado(torneio: TorneioNormalizado): string[] {
+  const texto = textoComparacao([torneio.titulo, torneio.descricao ?? '', torneio.local_nome, ...torneio.categorias].join(' '));
+  const padroes = [
+    /\b(so|somente|apenas|exclusivo|exclusiva)\s+(para\s+)?(socios|membros|alunos|convidados)\b/,
+    /\b(torneio|ranking|liga|circuito)\s+interno\b/,
+    /\binterno\s+(da|do|de)\s+(arena|clube|academia)\b/,
+    /\binscricoes\s+(fechadas|encerradas)\b/,
+    /\bnao\s+aberto\s+ao\s+publico\b/,
+  ];
+  return padroes.some((p) => p.test(texto))
+    ? ['Texto indica torneio fechado, interno ou só para sócios/membros/alunos.']
+    : [];
+}
+
+export function avaliarEnvioAutomatico(
+  raw: Record<string, unknown>,
+  contexto: ContextoEnvioAutomatico = {},
+  hojeISO = getTodayISO()
+): DecisaoEnvioAutomatico {
+  const preparado = prepararTorneioManual(raw);
+  if (!preparado.ok) {
+    return { publicarAutomaticamente: false, motivosFila: [], torneio: null, dedupeKey: null, erroFatal: preparado.error };
+  }
+  const torneio = preparado.torneio;
+  // Preserva o que foi enviado quando o normalizador completaria por padrão.
+  const uf = normalizarUFEstrita(String(raw.estado ?? ''));
+  if (uf) torneio.estado = uf;
+  else torneio.estado = String(raw.estado ?? '').trim().toUpperCase().slice(0, 2) || 'BR';
+  if (!String(raw.local_nome ?? '').trim()) torneio.local_nome = '';
+
+  const motivos: string[] = [];
+  const validacao = validarDadosAprovacao(raw, hojeISO);
+  if (!validacao.ok) motivos.push(validacao.error);
+  if (raw.confirmacao_aberto !== true) motivos.push('Organizador não confirmou torneio aberto com inscrições abertas.');
+  const contato = String(raw.contato_organizador ?? '').trim();
+  if (contato.length < 5) motivos.push('Contato do organizador ausente ou curto demais.');
+  motivos.push(...motivosLinkSuspeito(torneio.link_inscricao));
+  motivos.push(...motivosTextoFechado(torneio));
+  if (contexto.duplicado) motivos.push(contexto.duplicado);
+  if ((contexto.enviosRecentesContato ?? 0) >= 3) motivos.push('Muitos envios do mesmo contato em pouco tempo.');
+  if ((contexto.enviosRecentesIp ?? 0) >= 6) motivos.push('Muitos envios da mesma conexão em pouco tempo.');
+
+  const inicio = Date.parse(`${torneio.data_inicio}T00:00:00Z`);
+  const fim = Date.parse(`${torneio.data_fim ?? torneio.data_inicio}T00:00:00Z`);
+  const hoje = Date.parse(`${hojeISO}T00:00:00Z`);
+  if (Number.isFinite(inicio) && inicio - hoje > 730 * 86400000) motivos.push('Data de início muito distante para conferência.');
+  if (Number.isFinite(inicio) && Number.isFinite(fim) && fim - inicio > 31 * 86400000) motivos.push('Duração do torneio incoerente para conferência.');
+  if (torneio.titulo.trim().length < 5) motivos.push('Nome do torneio curto demais para conferência.');
+  if (torneio.categorias.length > 30) motivos.push('Categorias em quantidade incoerente para conferência.');
+
+  const dedupeKey = validacao.ok ? validacao.dedupeKey : gerarDedupeKey({
+    esporte: torneio.esporte, data_inicio: torneio.data_inicio, cidade: torneio.cidade,
+    estado: torneio.estado, titulo: torneio.titulo, local_nome: torneio.local_nome,
+  });
+  const motivosUnicos = [...new Set(motivos)];
+  return {
+    publicarAutomaticamente: motivosUnicos.length === 0,
+    motivosFila: motivosUnicos,
+    torneio,
+    dedupeKey,
+    erroFatal: null,
+  };
+}
+
+export async function registrarEventoEnvioOrganizador(contato: string, ip: string): Promise<{ contato: number; ip: number }> {
+  const sql = await garantirTabelaRevisoes();
+  await sql`
+    CREATE TABLE IF NOT EXISTS envio_organizador_eventos (
+      id uuid PRIMARY KEY,
+      contato_norm text NOT NULL,
+      ip_hash text NOT NULL,
+      criado_em timestamptz NOT NULL DEFAULT now()
+    )
+  `;
+  const contatoNorm = contato.trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 160);
+  const ipHash = createHash('sha256').update(ip || 'sem-ip').digest('hex');
+  const rows = await sql`
+    SELECT
+      COUNT(*) FILTER (WHERE contato_norm = ${contatoNorm} AND criado_em > now() - interval '1 hour')::int AS contato,
+      COUNT(*) FILTER (WHERE ip_hash = ${ipHash} AND criado_em > now() - interval '1 hour')::int AS ip
+    FROM envio_organizador_eventos
+  `;
+  await sql`
+    INSERT INTO envio_organizador_eventos (id, contato_norm, ip_hash)
+    VALUES (${randomUUID()}::uuid, ${contatoNorm}, ${ipHash})
+  `;
+  await sql`DELETE FROM envio_organizador_eventos WHERE criado_em < now() - interval '7 days'`;
+  const row = rows[0] as { contato?: number; ip?: number } | undefined;
+  return { contato: Number(row?.contato ?? 0), ip: Number(row?.ip ?? 0) };
+}
+
+export async function buscarDuplicadoEnvio(
+  torneio: TorneioNormalizado,
+  dedupeKey: string,
+  excluirId = ''
+): Promise<{ id: string; status: string; verification_status: string; motivo: string } | null> {
+  const sql = getSql();
+  const rows = await sql`
+    SELECT id, titulo, status, verification_status, data_inicio::text AS data_inicio
+    FROM torneios
+    WHERE (${excluirId} = '' OR id <> ${excluirId || '00000000-0000-0000-0000-000000000000'}::uuid)
+      AND (
+        LOWER(RTRIM(link_inscricao, '/')) = LOWER(RTRIM(${torneio.link_inscricao}, '/'))
+        OR (dedupe_key IS NOT NULL AND dedupe_key = ${dedupeKey})
+        OR (LOWER(BTRIM(titulo)) = LOWER(BTRIM(${torneio.titulo})) AND data_inicio = ${torneio.data_inicio}::date)
+      )
+    ORDER BY CASE status WHEN 'publicado' THEN 0 WHEN 'rascunho' THEN 1 ELSE 2 END, created_at ASC
+    LIMIT 1
+  `;
+  const row = rows[0] as { id: string; titulo: string; status: string; verification_status: string; data_inicio: string } | undefined;
+  if (!row) return null;
+  const motivo = row.status === 'publicado'
+    ? `Possível duplicidade com torneio já publicado: "${row.titulo}" (${row.data_inicio}).`
+    : row.status === 'cancelado'
+      ? `Envio parecido já foi recusado ou removido: "${row.titulo}" (${row.data_inicio}).`
+      : `Possível duplicidade com envio já aguardando conferência: "${row.titulo}" (${row.data_inicio}).`;
+  return { id: row.id, status: row.status, verification_status: row.verification_status, motivo };
+}
+
+export async function inserirEnvioOrganizador(
+  torneio: TorneioNormalizado,
+  dedupeKey: string,
+  publicar: boolean
+): Promise<Record<string, unknown>> {
+  const sql = await garantirTabelaRevisoes();
+  const externalKey = publicar ? torneio.external_key : `manual-review:${randomUUID()}`;
+  const rows = await sql`
+    INSERT INTO torneios (
+      external_key, titulo, esporte, data_inicio, data_fim, prazo_inscricao, cidade, estado,
+      local_nome, endereco, categorias, modalidades, plataforma_origem, link_inscricao,
+      valor_inscricao, premiacao, descricao, imagem_url, source_platform, source_url,
+      source_external_id, ingestion_method, verification_status, dedupe_key, status, ultima_sincronizacao
+    ) VALUES (
+      ${externalKey}, ${torneio.titulo}, ${torneio.esporte}, ${torneio.data_inicio}::date,
+      ${torneio.data_fim}::date, ${torneio.prazo_inscricao}::date, ${torneio.cidade}, ${torneio.estado},
+      ${torneio.local_nome}, ${torneio.endereco}, ${torneio.categorias}, ${torneio.modalidades},
+      ${torneio.plataforma_origem}, ${torneio.link_inscricao}, ${torneio.valor_inscricao},
+      ${torneio.premiacao}, ${torneio.descricao}, ${torneio.imagem_url}, 'manual_form',
+      ${torneio.link_inscricao}, ${externalKey}, 'manual_submit',
+      ${publicar ? 'verified' : 'pending_review'}, ${dedupeKey},
+      ${publicar ? 'publicado' : 'rascunho'}, now()
+    )
+    RETURNING id, titulo, status, verification_status
+  `;
+  return rows[0] as Record<string, unknown>;
+}
+
+export async function registrarRevisaoEnvio(
+  torneioId: string,
+  contato: string,
+  opcoes: { motivoFila?: string | null; publicacaoAutomatica?: boolean } = {}
+): Promise<void> {
+  const sql = await garantirTabelaRevisoes();
+  await sql`
+    INSERT INTO torneio_revisoes (
+      torneio_id, contato_organizador, motivo_recusa, motivo_fila, publicacao_automatica, revisado_em, atualizado_em
+    ) VALUES (
+      ${torneioId}::uuid, ${contato.trim().slice(0, 160) || null}, NULL,
+      ${opcoes.motivoFila ?? null}, ${opcoes.publicacaoAutomatica ?? false},
+      ${opcoes.publicacaoAutomatica ? new Date().toISOString() : null}::timestamptz, now()
+    )
+    ON CONFLICT (torneio_id) DO UPDATE SET
+      contato_organizador = EXCLUDED.contato_organizador,
+      motivo_recusa = NULL,
+      motivo_fila = EXCLUDED.motivo_fila,
+      publicacao_automatica = EXCLUDED.publicacao_automatica,
+      revisado_em = EXCLUDED.revisado_em,
+      atualizado_em = now()
+  `;
 }
 
 export async function registrarContatoOrganizador(
@@ -155,7 +368,8 @@ export async function listarPendentesOrganizador() {
         t.verification_status,
         t.created_at,
         t.ultima_sincronizacao,
-        r.contato_organizador
+        r.contato_organizador,
+        r.motivo_fila
       FROM torneios t
       LEFT JOIN torneio_revisoes r ON r.torneio_id = t.id
       WHERE t.ingestion_method = 'manual_submit'
@@ -359,5 +573,50 @@ export async function recusarPendente(
       atualizado_em = now()
   `;
 
+  return { ok: true, torneio: rows[0] as Record<string, unknown> };
+}
+
+
+export async function listarPublicadosOrganizador() {
+  const sql = await garantirTabelaRevisoes();
+  const rows = await sql`
+    SELECT
+      t.id, t.titulo, t.esporte, t.data_inicio::text AS data_inicio,
+      t.data_fim::text AS data_fim, t.prazo_inscricao::text AS prazo_inscricao,
+      t.cidade, t.estado, t.local_nome, t.link_inscricao, t.status,
+      t.created_at, t.ultima_sincronizacao,
+      r.contato_organizador, r.publicacao_automatica
+    FROM torneios t
+    LEFT JOIN torneio_revisoes r ON r.torneio_id = t.id
+    WHERE t.ingestion_method = 'manual_submit'
+      AND t.status = 'publicado'
+      AND t.verification_status = 'verified'
+    ORDER BY t.created_at DESC
+    LIMIT 100
+  `;
+  return rows as Record<string, unknown>[];
+}
+
+export async function despublicarPublicadoOrganizador(torneioId: string): Promise<ResultadoAcaoAprovacao> {
+  const sql = await garantirTabelaRevisoes();
+  const rows = await sql`
+    UPDATE torneios
+    SET status = 'cancelado', verification_status = 'needs_update', ultima_sincronizacao = now()
+    WHERE id = ${torneioId}::uuid
+      AND ingestion_method = 'manual_submit'
+      AND status = 'publicado'
+    RETURNING id, titulo, status, verification_status
+  `;
+  if (rows.length === 0) {
+    return { ok: false, status: 404, error: 'Torneio publicado pelo organizador não encontrado.' };
+  }
+  await sql`
+    INSERT INTO torneio_revisoes (torneio_id, motivo_recusa, revisado_em, atualizado_em)
+    VALUES (${torneioId}::uuid, 'Removido do site pelo painel', now(), now())
+    ON CONFLICT (torneio_id) DO UPDATE SET
+      motivo_recusa = EXCLUDED.motivo_recusa,
+      revisado_em = now(),
+      atualizado_em = now()
+  `;
   return { ok: true, torneio: rows[0] as Record<string, unknown> };
 }

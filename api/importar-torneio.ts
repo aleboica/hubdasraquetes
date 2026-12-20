@@ -22,7 +22,9 @@ import {
 import { executarSincronizacaoCompleta } from './_sync/runner.js';
 import {
   aprovarPendente,
+  despublicarPublicadoOrganizador,
   listarPendentesOrganizador,
+  listarPublicadosOrganizador,
   recusarPendente,
   salvarEdicaoPendente,
 } from './_sync/aprovacao.js';
@@ -63,8 +65,14 @@ export async function GET(request: Request): Promise<Response> {
     }
 
     if (url.searchParams.get('view') === 'pendentes') {
-      const pendentes = await listarPendentesOrganizador();
-      return Response.json({ ok: true, pendentes, total: pendentes.length }, { status: 200 });
+      const [pendentes, publicados] = await Promise.all([
+        listarPendentesOrganizador(),
+        listarPublicadosOrganizador(),
+      ]);
+      return Response.json(
+        { ok: true, pendentes, publicados, total: pendentes.length },
+        { status: 200 }
+      );
     }
 
     const status = await listarStatusSync();
@@ -98,7 +106,8 @@ export async function POST(request: Request): Promise<Response> {
     if (
       action === 'salvar_edicao_pendente' ||
       action === 'aprovar_pendente' ||
-      action === 'recusar_pendente'
+      action === 'recusar_pendente' ||
+      action === 'despublicar_publicado'
     ) {
       const torneioId = String(body.torneio_id ?? '').trim();
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(torneioId)) {
@@ -112,7 +121,9 @@ export async function POST(request: Request): Promise<Response> {
           ? await aprovarPendente(torneioId, torneio)
           : action === 'salvar_edicao_pendente'
             ? await salvarEdicaoPendente(torneioId, torneio)
-            : await recusarPendente(torneioId, String(body.motivo_recusa ?? ''));
+            : action === 'despublicar_publicado'
+              ? await despublicarPublicadoOrganizador(torneioId)
+              : await recusarPendente(torneioId, String(body.motivo_recusa ?? ''));
       if (!resultado.ok) {
         return Response.json(
           { ok: false, error: (resultado as { error: string }).error },

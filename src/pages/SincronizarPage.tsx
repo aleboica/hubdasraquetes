@@ -536,7 +536,7 @@ export default function SincronizarPage() {
                   className="rounded-2xl border border-[#A3E635]/35 bg-[#A3E635]/10 p-4 text-left cursor-pointer"
                 >
                   <p className="font-mono text-[10px] uppercase tracking-wider text-[#A3E635]">
-                    Aguardando aprovação
+                    Suspeitos p/ conferência
                   </p>
                   <p className="mt-1 font-display text-2xl font-bold text-[#F8F7F4]">
                     {pendentesCount}
@@ -568,7 +568,7 @@ export default function SincronizarPage() {
                 }`}
               >
                 <Inbox className="h-4 w-4" />
-                Aprovar envios
+                Conferir suspeitos
                 <span className="rounded-full bg-[#0A0A0A]/15 px-2 py-0.5 font-mono text-[11px] font-bold">
                   {pendentesCount}
                 </span>

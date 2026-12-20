@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, ExternalLink, Inbox, Loader2, Save, XCircle } from 'lucide-react';
+import { CheckCircle2, ExternalLink, Inbox, Loader2, Save, Trash2, XCircle } from 'lucide-react';
 import { ESPORTES, ESTADOS_BRASIL, type Esporte } from '@/lib/constants';
 import { Button } from '@/components/ui/button';
 
@@ -23,7 +23,22 @@ interface Pendente {
   imagem_url: string | null;
   status: string;
   contato_organizador: string | null;
+  motivo_fila?: string | null;
   enviado_em: string;
+}
+
+interface PublicadoOrganizador {
+  id: string;
+  titulo: string;
+  esporte: Esporte;
+  data_inicio: string;
+  cidade: string;
+  estado: string;
+  local_nome: string;
+  link_inscricao: string;
+  contato_organizador: string | null;
+  publicacao_automatica: boolean | null;
+  created_at: string;
 }
 
 interface RascunhoEdicao {
@@ -90,6 +105,7 @@ const labelClass = 'block text-xs font-medium text-[#A1A1AA]';
 
 export function FilaAprovacao({ token, onChanged, onCount }: Props) {
   const [pendentes, setPendentes] = useState<Pendente[]>([]);
+  const [publicados, setPublicados] = useState<PublicadoOrganizador[]>([]);
   const [rascunhos, setRascunhos] = useState<Record<string, RascunhoEdicao>>({});
   const [carregando, setCarregando] = useState(true);
   const [acaoEmCurso, setAcaoEmCurso] = useState<string | null>(null);
@@ -105,6 +121,7 @@ export function FilaAprovacao({ token, onChanged, onCount }: Props) {
         ok?: boolean;
         error?: string;
         pendentes?: Pendente[];
+        publicados?: PublicadoOrganizador[];
         total?: number;
       };
       if (!res.ok || !json.ok) {
@@ -113,6 +130,7 @@ export function FilaAprovacao({ token, onChanged, onCount }: Props) {
       }
       const lista = json.pendentes ?? [];
       setPendentes(lista);
+      setPublicados(json.publicados ?? []);
       setRascunhos(Object.fromEntries(lista.map((item) => [item.id, paraRascunho(item)])));
       onCount(json.total ?? lista.length);
     } catch {
@@ -221,6 +239,31 @@ export function FilaAprovacao({ token, onChanged, onCount }: Props) {
     }
   }
 
+  async function despublicar(item: PublicadoOrganizador) {
+    if (!window.confirm(`Remover "${item.titulo}" do site agora?`)) return;
+    setAcaoEmCurso(`${item.id}:despublicar_publicado`);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/importar-torneio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-admin-token': token },
+        body: JSON.stringify({ action: 'despublicar_publicado', torneio_id: item.id }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      if (!res.ok || !json.ok) {
+        setFeedback({ tipo: 'erro', texto: json.error || 'Não foi possível remover o torneio.' });
+        return;
+      }
+      setPublicados((atual) => atual.filter((publicado) => publicado.id !== item.id));
+      setFeedback({ tipo: 'ok', texto: 'Torneio removido do site.' });
+      onChanged();
+    } catch {
+      setFeedback({ tipo: 'erro', texto: 'Erro de conexão ao remover o torneio.' });
+    } finally {
+      setAcaoEmCurso(null);
+    }
+  }
+
   return (
     <section className="space-y-4">
       <div className="rounded-3xl border border-white/12 bg-[#18181B] p-6">
@@ -230,8 +273,9 @@ export function FilaAprovacao({ token, onChanged, onCount }: Props) {
               Torneios enviados pelo organizador
             </h2>
             <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#A1A1AA]">
-              Nada entra no site sem o seu clique. Abra o link oficial, confira os dados, edite se
-              precisar e só então aprove. Recusar exige um motivo interno.
+              Torneio válido do organizador entra no ar automaticamente. Aqui ficam só os envios
+              suspeitos, com o motivo da conferência. Abaixo, os publicados pelo organizador podem
+              ser removidos do site.
             </p>
           </div>
           <span className="rounded-full border border-[#A3E635]/40 bg-[#A3E635]/12 px-3 py-1 text-xs font-bold text-[#A3E635]">
@@ -262,10 +306,10 @@ export function FilaAprovacao({ token, onChanged, onCount }: Props) {
       ) : pendentes.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-white/16 bg-[#18181B] p-8 text-center">
           <Inbox className="mx-auto h-8 w-8 text-[#A3E635]" />
-          <h3 className="mt-3 font-bold text-[#F8F7F4]">Nenhum torneio aguardando aprovação</h3>
+          <h3 className="mt-3 font-bold text-[#F8F7F4]">Nenhum envio suspeito aguardando conferência</h3>
           <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-[#A1A1AA]">
-            Quando um organizador enviar um torneio pelo formulário, ele aparece aqui antes de
-            entrar no site.
+            Envio válido publica automaticamente. Só aparece aqui o que falhou em alguma
+            validação ou pareceu suspeito.
           </p>
         </div>
       ) : (
@@ -302,6 +346,12 @@ export function FilaAprovacao({ token, onChanged, onCount }: Props) {
                   <ExternalLink className="h-3.5 w-3.5" />
                 </a>
               </div>
+
+              {item.motivo_fila && (
+                <p className="rounded-xl border border-amber-400/35 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
+                  <strong>Por que caiu na conferência:</strong> {item.motivo_fila}
+                </p>
+              )}
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5 sm:col-span-2">
@@ -579,6 +629,63 @@ export function FilaAprovacao({ token, onChanged, onCount }: Props) {
           );
         })
       )}
+
+      <div className="rounded-3xl border border-white/12 bg-[#18181B] p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-[#F8F7F4]">Publicados pelo organizador</h2>
+            <p className="mt-1 text-xs leading-relaxed text-[#A1A1AA]">
+              Torneios que entraram pelo formulário e estão no site. Remover tira do ar na hora.
+            </p>
+          </div>
+          <span className="rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-bold text-[#F8F7F4]">
+            {publicados.length} no ar
+          </span>
+        </div>
+        {publicados.length === 0 ? (
+          <p className="mt-4 text-xs text-[#A1A1AA]">Nenhum torneio de organizador publicado ainda.</p>
+        ) : (
+          <ul className="mt-4 divide-y divide-white/8">
+            {publicados.map((item) => (
+              <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-[#F8F7F4]">{item.titulo}</p>
+                  <p className="mt-0.5 text-xs text-[#A1A1AA]">
+                    {item.esporte} · {item.data_inicio?.slice(0, 10)} · {item.cidade}/{item.estado} · {item.local_nome}
+                    {item.publicacao_automatica ? ' · publicado automaticamente' : ' · aprovado no painel'}
+                    {item.contato_organizador ? ` · contato: ${item.contato_organizador}` : ''}
+                  </p>
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  <a
+                    href={item.link_inscricao}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-semibold text-[#F8F7F4] hover:bg-white/10"
+                  >
+                    Link oficial
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={acaoEmCurso === `${item.id}:despublicar_publicado`}
+                    onClick={() => void despublicar(item)}
+                    className="h-10 rounded-xl border-red-400/40 bg-red-500/12 px-3 text-xs font-semibold text-red-100 hover:bg-red-500/20"
+                  >
+                    {acaoEmCurso === `${item.id}:despublicar_publicado` ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-4 w-4" />
+                    )}
+                    Remover do site
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </section>
   );
 }

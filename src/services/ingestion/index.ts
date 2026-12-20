@@ -112,6 +112,9 @@ export async function submitQuickTournament(
   atualizados?: number;
   duplicados?: number;
   updated?: boolean;
+  publicadoAutomatico?: boolean;
+  pendenteConferencia?: boolean;
+  motivosConferencia?: string[];
 }> {
   const res = await fetch('/api/envio-rapido', {
     method: 'POST',
@@ -130,6 +133,9 @@ export async function submitQuickTournament(
     atualizados?: number;
     duplicados?: number;
     updated?: boolean;
+    publicado_automatico?: boolean;
+    pendente_conferencia?: boolean;
+    motivos_conferencia?: string[];
   };
 
   if (!res.ok || !json.ok) {
@@ -142,6 +148,9 @@ export async function submitQuickTournament(
     atualizados: json.atualizados,
     duplicados: json.duplicados,
     updated: json.updated,
+    publicadoAutomatico: json.publicado_automatico,
+    pendenteConferencia: json.pendente_conferencia,
+    motivosConferencia: json.motivos_conferencia,
   };
 }
 

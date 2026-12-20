@@ -3,15 +3,20 @@ import {
   previewTournamentUrl,
   registrarIngestionLog,
   registrarSyncLog,
-  upsertTorneios,
 } from './_sync/db.js';
+import { mapearSourcePlatform } from './_sync/normalizer.js';
 import {
-  getMinActiveDateISO,
-  isTorneioVigenteD1,
-  mapearSourcePlatform,
-  prepararTorneioManual,
-} from './_sync/normalizer.js';
-import { registrarContatoOrganizador } from './_sync/aprovacao.js';
+  avaliarEnvioAutomatico,
+  buscarDuplicadoEnvio,
+  inserirEnvioOrganizador,
+  registrarEventoEnvioOrganizador,
+  registrarRevisaoEnvio,
+} from './_sync/aprovacao.js';
+
+function ipDaRequisicao(request: Request): string {
+  const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
+  return forwarded || request.headers.get('x-real-ip')?.trim() || 'sem-ip';
+}
 
 export async function POST(request: Request): Promise<Response> {
   let body: Record<string, unknown>;
@@ -21,7 +26,6 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ ok: false, error: 'JSON inválido.' }, { status: 400 });
   }
 
-  // Honeypot anti-bot simples
   if (typeof body.website_hp === 'string' && body.website_hp.trim().length > 0) {
     return Response.json({ ok: true }, { status: 200 });
   }
@@ -38,127 +42,114 @@ export async function POST(request: Request): Promise<Response> {
     const rawTorneio = (body.torneio && typeof body.torneio === 'object'
       ? body.torneio
       : {}) as Record<string, unknown>;
-
-    const preparado = prepararTorneioManual(rawTorneio);
-    if (!preparado.ok) {
-      return Response.json(
-        { ok: false, code: preparado.code, error: preparado.error },
-        { status: 400 }
-      );
-    }
-
-    const normalizado = preparado.torneio;
-    const minDateD1 = getMinActiveDateISO();
-    if (!isTorneioVigenteD1(normalizado.data_inicio, normalizado.data_fim, minDateD1)) {
-      return Response.json(
-        {
-          ok: false,
-          error: `Apenas torneios a partir de amanhã (${minDateD1}, fuso America/Sao_Paulo) podem ser publicados.`,
-        },
-        { status: 400 }
-      );
-    }
-
-    const hojeISO = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
-    if (!normalizado.prazo_inscricao || normalizado.prazo_inscricao < hojeISO || normalizado.prazo_inscricao > normalizado.data_inicio) {
-      return Response.json({ ok: false, error: 'Informe o prazo de inscrição (hoje ou futuro, até a data de início).' }, { status: 400 });
-    }
-    if (!normalizado.cidade || !normalizado.estado || normalizado.categorias.length === 0 || normalizado.modalidades.length === 0) {
-      return Response.json({ ok: false, error: 'Informe cidade, UF, categorias e formatos reais do torneio.' }, { status: 400 });
-    }
-    if (rawTorneio.confirmacao_aberto !== true) {
-      return Response.json({ ok: false, error: 'Confirme que é torneio aberto a qualquer atleta, com inscrições abertas.' }, { status: 400 });
-    }
     const contatoOrganizador = String(rawTorneio.contato_organizador ?? '').trim().slice(0, 160);
-    if (contatoOrganizador.length < 5) {
-      return Response.json({ ok: false, error: 'Informe um contato do organizador para conferência.' }, { status: 400 });
+
+    const eventos = await registrarEventoEnvioOrganizador(contatoOrganizador, ipDaRequisicao(request));
+    if (eventos.contato >= 10 || eventos.ip >= 20) {
+      return Response.json(
+        { ok: false, error: 'Muitos envios em pouco tempo. Aguarde alguns minutos e tente de novo.' },
+        { status: 429 }
+      );
     }
 
-    const sourcePlatform = mapearSourcePlatform(
-      normalizado.plataforma_origem,
-      normalizado.link_inscricao
-    );
+    const decisaoInicial = avaliarEnvioAutomatico(rawTorneio, {
+      enviosRecentesContato: eventos.contato,
+      enviosRecentesIp: eventos.ip,
+    });
+    if (!decisaoInicial.torneio || !decisaoInicial.dedupeKey) {
+      return Response.json({ ok: false, error: decisaoInicial.erroFatal ?? 'Confira os dados do torneio.' }, { status: 400 });
+    }
 
     const torneioId = typeof body.torneio_id === 'string' ? body.torneio_id.trim() : '';
+    const ehAtualizacao = action === 'update_existing' && Boolean(torneioId);
+    const duplicado = await buscarDuplicadoEnvio(
+      decisaoInicial.torneio,
+      decisaoInicial.dedupeKey,
+      ehAtualizacao ? torneioId : ''
+    );
+    const decisao = avaliarEnvioAutomatico(rawTorneio, {
+      duplicado: duplicado?.motivo ?? null,
+      enviosRecentesContato: eventos.contato,
+      enviosRecentesIp: eventos.ip,
+    });
+    const normalizado = decisao.torneio!;
+    const dedupeKey = decisao.dedupeKey!;
+    const publicar = decisao.publicarAutomaticamente;
+    const motivoFila = decisao.motivosFila.join(' ');
+    const sourcePlatform = mapearSourcePlatform(normalizado.plataforma_origem, normalizado.link_inscricao);
 
-    if (action === 'update_existing' && torneioId) {
-      const ok = await atualizarTorneioExistente(torneioId, normalizado, 'pending_review');
-      if (!ok) {
-        return Response.json(
-          { ok: false, error: 'Torneio não encontrado para atualização.' },
-          { status: 404 }
-        );
-      }
-
-      await registrarContatoOrganizador({ torneioId }, contatoOrganizador);
-      await registrarIngestionLog({
-        source_platform: sourcePlatform,
-        ingestion_method: 'manual_submit',
-        status: 'ok',
-        received_count: 1,
-        inserted_count: 0,
-        updated_count: 1,
-        skipped_duplicates: 0,
-        details: `Correção rápida enviada para "${normalizado.titulo}" (${normalizado.cidade}/${normalizado.estado})`,
-      });
-
-      return Response.json(
-        { ok: true, updated: true, torneio: normalizado },
-        { status: 200 }
+    let registro: Record<string, unknown>;
+    if (ehAtualizacao && publicar) {
+      const ok = await atualizarTorneioExistente(
+        torneioId,
+        { ...normalizado, dedupe_key: dedupeKey },
+        'verified'
       );
+      if (!ok) return Response.json({ ok: false, error: 'Torneio não encontrado para atualização.' }, { status: 404 });
+      registro = { id: torneioId, titulo: normalizado.titulo, status: 'publicado', verification_status: 'verified' };
+    } else if (
+      !ehAtualizacao &&
+      duplicado &&
+      duplicado.status === 'rascunho' &&
+      duplicado.verification_status !== 'verified'
+    ) {
+      // Reenvio do mesmo torneio ainda pendente: não cria outra cópia na fila.
+      registro = { id: duplicado.id, titulo: normalizado.titulo, status: 'rascunho', verification_status: 'pending_review' };
+    } else {
+      registro = await inserirEnvioOrganizador(normalizado, dedupeKey, publicar);
     }
 
-    const { inseridos, atualizados, duplicados } = await upsertTorneios([normalizado], {
-      ingestionMethod: 'manual_submit',
-      verificationStatus: 'pending_review',
-      sourcePlatformOverride: sourcePlatform,
-      statusNovo: 'rascunho',
-      naoInventarModalidades: true,
-    });
-
-    await registrarContatoOrganizador(
-      { externalKey: normalizado.external_key, linkInscricao: normalizado.link_inscricao },
-      contatoOrganizador
-    );
+    const registroId = String(registro.id ?? '');
+    if (registroId) {
+      await registrarRevisaoEnvio(registroId, contatoOrganizador, {
+        motivoFila: publicar ? null : motivoFila,
+        publicacaoAutomatica: publicar,
+      });
+    }
 
     await Promise.all([
       registrarSyncLog({
-        fonte: `Envio Rápido (${normalizado.plataforma_origem})`,
+        fonte: 'Envio do organizador',
         encontrados: 1,
-        inseridos,
-        atualizados,
+        inseridos: publicar ? 1 : 0,
+        atualizados: ehAtualizacao && publicar ? 1 : 0,
         encerrados: 0,
-        status: 'sucesso_ingestao_manual',
-        detalhes: `${normalizado.titulo} (${normalizado.esporte} · ${normalizado.cidade}/${normalizado.estado})`,
+        status: publicar ? 'sucesso_ingestao_manual' : 'parcial',
+        detalhes: publicar
+          ? `${normalizado.titulo} (${normalizado.esporte} · ${normalizado.cidade}/${normalizado.estado}) publicado automaticamente após validações`
+          : `${normalizado.titulo} (${normalizado.esporte} · ${normalizado.cidade}/${normalizado.estado}) aguardando conferência: ${motivoFila}`,
       }),
       registrarIngestionLog({
         source_platform: sourcePlatform,
         ingestion_method: 'manual_submit',
-        status: duplicados > 0 && inseridos === 0 ? 'skipped_duplicate' : 'ok',
+        status: publicar ? 'ok' : 'pending_review',
         received_count: 1,
-        inserted_count: inseridos,
-        updated_count: atualizados,
-        skipped_duplicates: duplicados,
-        details: `Envio rápido 30s pendente de conferência: "${normalizado.titulo}" · contato organizador: ${contatoOrganizador}`,
+        inserted_count: publicar ? 1 : 0,
+        updated_count: ehAtualizacao && publicar ? 1 : 0,
+        skipped_duplicates: duplicado ? 1 : 0,
+        details: publicar
+          ? `Envio do organizador publicado automaticamente: "${normalizado.titulo}"`
+          : `Envio do organizador aguardando conferência: "${normalizado.titulo}" · ${motivoFila}`,
       }),
     ]);
 
     return Response.json(
       {
         ok: true,
-        inseridos,
-        atualizados,
-        duplicados,
-        torneio: normalizado,
+        publicado_automatico: publicar,
+        pendente_conferencia: !publicar,
+        motivos_conferencia: decisao.motivosFila,
+        inseridos: publicar && !ehAtualizacao ? 1 : 0,
+        atualizados: publicar && ehAtualizacao ? 1 : 0,
+        duplicados: duplicado ? 1 : 0,
+        updated: ehAtualizacao && publicar,
+        torneio: { ...normalizado, id: registroId, status: registro.status },
       },
       { status: 200 }
     );
   } catch (err) {
     return Response.json(
-      {
-        ok: false,
-        error: err instanceof Error ? err.message : 'Erro ao processar envio rápido do torneio.',
-      },
+      { ok: false, error: err instanceof Error ? err.message : 'Erro ao processar envio do torneio.' },
       { status: 500 }
     );
   }
