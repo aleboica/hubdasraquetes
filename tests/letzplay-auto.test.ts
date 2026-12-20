@@ -97,6 +97,51 @@ describe('LetzPlay automático — hubs públicos', () => {
     assert.match(detalhes, /1 fechados para membros/);
   });
 
+  it('ignora link de categoria (/tournaments/<id>) da listagem filter=open', () => {
+    const html = `
+      <a href="/CBBT/tournaments/493744"><img alt="Open - Dupla Feminina 30+"></a>
+      <a href="/CBBT/tourneys/111"><img alt="Open Beach Tennis Futuro"></a>
+      <p>10 Categorias · 10 em andamento</p>`;
+    const links = extrairLinksTorneiosHub(html);
+    assert.equal(links.length, 1);
+    assert.equal(links[0].id, '111');
+  });
+
+  it('retry lento recupera hub que respondeu 403 na primeira passada', async () => {
+    let chamadasHub = 0;
+    const hubHtml = `
+      <a href="/CBBT/tourneys/111"><img alt="Open Beach Tennis Futuro - Campinas / SP"></a><p>10 Categorias · 10 em andamento</p>`;
+    const fetchImpl = (async (url: string) => {
+      const u = String(url);
+      if (u.endsWith('/CBBT/tourneys')) {
+        chamadasHub += 1;
+        if (chamadasHub === 1) {
+          return { ok: false, status: 403, text: async () => 'Your request was blocked.' } as Response;
+        }
+        return { ok: true, status: 200, text: async () => hubHtml } as Response;
+      }
+      return {
+        ok: true,
+        status: 200,
+        text: async () =>
+          detalheHtml(
+            'Open Beach Tennis Futuro - Campinas / SP',
+            '<p>Feminino • Inscrições até 10/jan e Jogos de 17/jan até 19/jan</p>' +
+              '<h3 class="subtitle-label">Endereço</h3><div class="row"><p>Arena X - Campinas - SP</p></div>'
+          ),
+      } as Response;
+    }) as typeof fetch;
+
+    const { itens, detalhes } = await coletarTorneiosLetzPlayAuto({
+      fetchImpl,
+      hojeISO: HOJE,
+      hubs: ['CBBT'],
+      pausaMs: 0,
+    });
+    assert.equal(itens.length, 1);
+    assert.match(detalhes, /1 recuperados no retry lento/);
+  });
+
   it('falha alto quando nenhum hub responde (nada de zero silencioso)', async () => {
     const fetchImpl = (async () =>
       ({ ok: false, status: 403, text: async () => '' }) as Response) as typeof fetch;
