@@ -148,7 +148,7 @@ export const DIRETORIO_PLATAFORMAS: PlataformaInfo[] = [
     esportes: ['Beach Tennis', 'Tênis', 'Padel'],
     regiao: 'Arenas no Brasil',
     resumo: 'Gestão de arenas e torneios via app; captura rápida com extração de texto de WhatsApp/Instagram.',
-    urlOficial: 'https://boraproplay.com.br/',
+    urlOficial: 'https://boraproplay.com/',
     rotuloLink: 'Abrir BoraProPlay',
   },
   {

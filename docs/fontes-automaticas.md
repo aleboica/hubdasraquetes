@@ -157,9 +157,17 @@ Pesquisa técnica profunda por fonte (sem login, sem contornar bloqueio):
 - **SportScore — MONITOR**: central 403 Cloudflare inclusive no robots;
   tenant COBRAPA já é fonte própria. Destrava com feed/parceria ou link
   de inscrição vindo do aparelho da usuária.
-- **BoraProPlay — FORA**: link compartilhado resolve só referências
-  opacas; documento do torneio é 403 sem login. Nem URL de exemplo
-  destrava coleta. Só parceria/feed ou envio do organizador.
+- **BoraProPlay — MONITOR LIGADO (0 torneios hoje)**: versão web existe
+  (boraproplay.me -> boraproplay.com, Flutter/Firebase), mas a consulta
+  de descoberta do próprio app (`visivel == "Todos"`, jogos futuros) e o
+  documento do torneio são 403 sem login nas regras do Firestore.
+  Públicos: resolução de link compartilhado (`redirect`: id ->
+  urlPagina/torneioRef), arenas (182 em 20/12/2026, leitura só com
+  máscara de campos) e contagem de arenas. O monitor diário
+  (`api/_sync/sources/boraProPlay.ts`) importa automaticamente se a
+  consulta pública abrir, só com visivel Todos + futuro D+1 + prazo
+  aberto + cidade/UF reais; links novos entram por
+  `BORA_PRO_PLAY_LINKS`. Sem conta falsa nem login contornado.
 - **Ranking Brasil/Mundo do Atleta — FORA por ora**: endpoint público
   existe, mas Termos vedam robôs sem autorização escrita; dados duplicam
   Gripo/Placar/COBRAPA e não trazem esporte/categoria.

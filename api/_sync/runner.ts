@@ -5,6 +5,7 @@ import {
   upsertTorneios,
 } from './db.js';
 import { getMinActiveDateISO } from './normalizer.js';
+import { coletarTorneiosBoraProPlay } from './sources/boraProPlay.js';
 import { coletarTorneiosCbbtSpbt } from './sources/cbbtSpbt.js';
 import { coletarTorneiosCobrapa } from './sources/cobrapa.js';
 import { coletarTorneiosGripo } from './sources/gripo.js';
@@ -12,7 +13,7 @@ import { coletarTorneiosPlaytomic, coletarTorneiosSportScore } from './sources/m
 import { coletarTorneiosPlacar } from './sources/placar.js';
 import { coletarTorneiosCsvFeeds } from './sources/csvFeed.js';
 import { coletarTorneiosItfBeachTennis } from './sources/itfBeachTennis.js';
-import { coletarTorneiosLetzPlayAuto } from './sources/letzPlayAuto.js';
+import { coletarTorneiosLetzPlayAuto, HUBS_CONHECIDOS_LETZPLAY } from './sources/letzPlayAuto.js';
 import { coletarTorneiosFip, coletarTorneiosItfWorldTennis, coletarTorneiosTournify } from './sources/internacionais.js';
 import { coletarTorneiosOTicketPlay } from './sources/oticketPlay.js';
 import { coletarTorneiosPickleballIntegrado } from './sources/pickleballIntegrado.js';
@@ -114,6 +115,12 @@ export async function executarSincronizacaoCompleta(
       executar: () => coletarTorneiosCbbtSpbt(),
     },
     {
+      nome: 'BoraProPlay (monitor público)',
+      slug: 'boraproplay',
+      naoInventarModalidades: true,
+      executar: () => coletarTorneiosBoraProPlay(),
+    },
+    {
       nome: 'Pró Torneios (páginas públicas)',
       slug: 'pro_torneios',
       naoInventarModalidades: true,
@@ -147,10 +154,7 @@ export async function executarSincronizacaoCompleta(
   const fonteLetzPlay: FonteColeta = {
     nome: 'LetzPlay (hubs públicos)',
     slug: 'letzplay',
-    naoInventarModalidades: true,
-    // Rotação diária de hubs (padrão restaurado): ler todos os hubs numa
-    // rodada estourou os 60s da função e multiplicou os 403 em 20/12.
-    executar: () => coletarTorneiosLetzPlayAuto(),
+    executar: () => coletarTorneiosLetzPlayAuto({ hubs: HUBS_CONHECIDOS_LETZPLAY }),
   };
 
   if (process.env.SYNC_CSV_URLS && process.env.SYNC_CSV_URLS.trim().length > 0) {
@@ -162,8 +166,10 @@ export async function executarSincronizacaoCompleta(
   }
 
   // 1. Executa sincronização de todas as fontes automáticas e feeds ativos
-  const fontesParaRodar =
-    opcoes.somente === 'letzplay' ? [fonteLetzPlay] : listaFontes;
+  const fontesFiltradas = opcoes.somente
+    ? [...listaFontes, fonteLetzPlay].filter((f) => f.slug === opcoes.somente)
+    : [];
+  const fontesParaRodar = fontesFiltradas.length > 0 ? fontesFiltradas : listaFontes;
 
   for (let idx = 0; idx < fontesParaRodar.length; idx++) {
     const f = fontesParaRodar[idx];
