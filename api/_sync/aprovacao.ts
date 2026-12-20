@@ -36,7 +36,7 @@ export function validarDadosAprovacao(
   hojeISO = getTodayISO()
 ): ResultadoValidacaoAprovacao {
   const preparado = prepararTorneioManual(raw);
-  if (!preparado.ok) return { ok: false, error: preparado.error };
+  if (!preparado.ok) return { ok: false, error: (preparado as { error: string }).error };
 
   const torneio = preparado.torneio;
   const uf = normalizarUFEstrita(String(raw.estado ?? torneio.estado));
@@ -279,7 +279,7 @@ export async function salvarEdicaoPendente(
   raw: Record<string, unknown>
 ): Promise<ResultadoAcaoAprovacao> {
   const validacao = validarDadosAprovacao(raw);
-  if (!validacao.ok) return { ok: false, error: validacao.error, status: 400 };
+  if (!validacao.ok) return { ok: false, error: (validacao as { error: string }).error, status: 400 };
 
   const duplicado = await buscarDuplicadoPublicado(torneioId, validacao.torneio, validacao.dedupeKey);
   if (duplicado) {
@@ -302,7 +302,7 @@ export async function aprovarPendente(
   raw: Record<string, unknown>
 ): Promise<ResultadoAcaoAprovacao> {
   const validacao = validarDadosAprovacao(raw);
-  if (!validacao.ok) return { ok: false, error: validacao.error, status: 400 };
+  if (!validacao.ok) return { ok: false, error: (validacao as { error: string }).error, status: 400 };
 
   const duplicado = await buscarDuplicadoPublicado(torneioId, validacao.torneio, validacao.dedupeKey);
   if (duplicado) {

@@ -115,8 +115,8 @@ export async function POST(request: Request): Promise<Response> {
             : await recusarPendente(torneioId, String(body.motivo_recusa ?? ''));
       if (!resultado.ok) {
         return Response.json(
-          { ok: false, error: resultado.error },
-          { status: resultado.status }
+          { ok: false, error: (resultado as { error: string }).error },
+          { status: (resultado as { status: number }).status }
         );
       }
       return Response.json({ ok: true, torneio: resultado.torneio }, { status: 200 });
