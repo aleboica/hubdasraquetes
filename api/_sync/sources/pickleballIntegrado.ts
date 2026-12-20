@@ -1,6 +1,8 @@
 import {
   gerarExternalKey,
+  getMinActiveDateISO,
   getTodayISO,
+  isTorneioVigenteD1,
   normalizarTextoComparacao,
   normalizarUF,
   stripHtml,
@@ -61,6 +63,7 @@ export async function coletarTorneiosPickleballIntegrado(mesesAFrente = 12): Pro
   detalhes: string;
 }> {
   const hoje = getTodayISO();
+  const minDateD1 = getMinActiveDateISO(hoje);
   const [anoAtual, mesAtual] = hoje.split('-').map(Number);
 
   const alvos: { cat: (typeof CATEGORIAS_PK)[number]; ano: number; mes: number }[] = [];
@@ -120,7 +123,7 @@ export async function coletarTorneiosPickleballIntegrado(mesesAFrente = 12): Pro
 
             const datasInsc = parseRangeDatas(stripHtml(tds[3]), ano);
             const datasTorn = parseRangeDatas(stripHtml(tds[4]), ano);
-            if (!datasTorn || datasTorn.fim < hoje) continue;
+            if (!datasTorn || !isTorneioVigenteD1(datasTorn.inicio, datasTorn.fim, minDateD1)) continue;
 
             const key = gerarExternalKey('pickleballintegrado', id);
             if (!porChave.has(key)) {
@@ -136,7 +139,7 @@ export async function coletarTorneiosPickleballIntegrado(mesesAFrente = 12): Pro
                 local_nome: `${organizador} · ${cidade}`,
                 endereco: null,
                 categorias: cat.categorias,
-                modalidades: ['Simples', 'Duplas Masculina', 'Duplas Feminina', 'Duplas Mista'],
+                modalidades: ['Simples', 'Dupla Masculina', 'Dupla Feminina', 'Mista'],
                 plataforma_origem: 'Pickleball Integrado',
                 link_inscricao: `https://pickleballintegrado.com.br/torneio_painel_info/index/${id}`,
                 valor_inscricao: null,

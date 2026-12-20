@@ -1,6 +1,7 @@
 import {
   gerarExternalKey,
-  getTodayISO,
+  getMinActiveDateISO,
+  isTorneioVigenteD1,
   normalizarTextoComparacao,
 } from '../normalizer.js';
 import type { TorneioNormalizado } from '../types.js';
@@ -114,8 +115,8 @@ export async function coletarTorneiosItfBeachTennis(): Promise<{
   itens: TorneioNormalizado[];
   detalhes: string;
 }> {
-  const hoje = getTodayISO();
-  const url = `https://www.itftennis.com/tennis/api/TournamentApi/GetCalendar?circuitCode=BT&take=250&dateFrom=${hoje}`;
+  const minDateD1 = getMinActiveDateISO();
+  const url = `https://www.itftennis.com/tennis/api/TournamentApi/GetCalendar?circuitCode=BT&take=250&dateFrom=${minDateD1}`;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
@@ -145,7 +146,7 @@ export async function coletarTorneiosItfBeachTennis(): Promise<{
       if (!isBrasil || !ev.tournamentName || !ev.dates) continue;
 
       const datas = parseItfDates(ev.dates);
-      if (!datas || datas.fim < hoje) continue;
+      if (!datas || !isTorneioVigenteD1(datas.inicio, datas.fim, minDateD1)) continue;
 
       const cidade = (ev.location || 'Brasil').trim();
       const estado = inferirUfCidadeBrasil(cidade);
@@ -171,7 +172,7 @@ export async function coletarTorneiosItfBeachTennis(): Promise<{
         local_nome: `ITF Beach Tennis Tour · ${cidade}`,
         endereco: null,
         categorias: [categoria, 'Pro', 'Open'],
-        modalidades: ['Duplas Masculina', 'Duplas Feminina'],
+        modalidades: ['Dupla Masculina', 'Dupla Feminina'],
         plataforma_origem: 'ITF / CBT',
         link_inscricao: link,
         valor_inscricao: null,

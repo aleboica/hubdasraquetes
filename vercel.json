@@ -1,7 +1,7 @@
 {
   "crons": [
     {
-      "path": "/api/sync-torneios",
+      "path": "/api/cron/daily-sync",
       "schedule": "0 9 * * *"
     }
   ],

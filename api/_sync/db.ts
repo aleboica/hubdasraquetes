@@ -12,8 +12,12 @@ import {
   extrairModalidades,
   extrairValorInscricao,
   gerarDedupeKey,
+  getMinActiveDateISO,
+  isTorneioVigenteD1,
   mapearSourcePlatform,
   normalizarDataISO,
+  normalizarModalidadesPadrao,
+  normalizarNomePlataforma,
   normalizarUFEstrita,
   normalizarUrlSegura,
   stripHtml,
@@ -49,8 +53,22 @@ export async function upsertTorneios(
   let inseridos = 0;
   let atualizados = 0;
   let duplicados = 0;
+  const minDateD1 = getMinActiveDateISO();
 
-  for (const t of itens) {
+  for (const rawItem of itens) {
+    // Gatekeeper global D+1 (America/Sao_Paulo): descarta torneios de hoje ou datas passadas para TODAS as 21 fontes
+    if (!isTorneioVigenteD1(rawItem.data_inicio, rawItem.data_fim, minDateD1)) {
+      continue;
+    }
+
+    const t: TorneioNormalizado = {
+      ...rawItem,
+      plataforma_origem: normalizarNomePlataforma(
+        rawItem.plataforma_origem,
+        rawItem.link_inscricao
+      ),
+      modalidades: normalizarModalidadesPadrao(rawItem.modalidades, rawItem.esporte),
+    };
     const sourcePlatform =
       options.sourcePlatformOverride ||
       t.source_platform ||
@@ -343,7 +361,10 @@ export async function listarFontesIngestaoStatus() {
       SELECT
         COALESCE(source_platform, 'manual_form') AS source_platform,
         plataforma_origem,
-        COUNT(*) FILTER (WHERE status = 'publicado' AND COALESCE(data_fim, data_inicio) >= CURRENT_DATE)::int AS ativos,
+        COUNT(*) FILTER (
+          WHERE status = 'publicado'
+            AND data_inicio >= ((now() AT TIME ZONE 'America/Sao_Paulo')::date + 1)
+        )::int AS ativos,
         COUNT(*) FILTER (WHERE verification_status IN ('pending_review', 'needs_update'))::int AS pendentes_revisao,
         MAX(ultima_sincronizacao) AS ultima_atualizacao
       FROM torneios
@@ -372,13 +393,14 @@ export async function listarFontesIngestaoStatus() {
 
 export async function limparTorneiosAntigos(): Promise<number> {
   const sql = getSql();
+  const minDateD1 = getMinActiveDateISO();
   try {
     const rows = await sql`SELECT public.limpar_torneios_antigos() AS deletados`;
     return Number((rows[0] as { deletados?: number } | undefined)?.deletados ?? 0);
   } catch {
     const rows = await sql`
       DELETE FROM torneios
-      WHERE COALESCE(data_fim, data_inicio) < CURRENT_DATE
+      WHERE data_inicio < ${minDateD1}::date
       RETURNING id
     `;
     return rows.length;

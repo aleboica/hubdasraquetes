@@ -6,7 +6,8 @@ import {
   upsertTorneios,
 } from './_sync/db.js';
 import {
-  getTodayISO,
+  getMinActiveDateISO,
+  isTorneioVigenteD1,
   mapearSourcePlatform,
   prepararTorneioManual,
 } from './_sync/normalizer.js';
@@ -46,11 +47,13 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     const normalizado = preparado.torneio;
-    const hoje = getTodayISO();
-    const fimEfetivo = normalizado.data_fim ?? normalizado.data_inicio;
-    if (fimEfetivo < hoje) {
+    const minDateD1 = getMinActiveDateISO();
+    if (!isTorneioVigenteD1(normalizado.data_inicio, normalizado.data_fim, minDateD1)) {
       return Response.json(
-        { ok: false, error: 'Informe um torneio com data igual ou posterior a hoje.' },
+        {
+          ok: false,
+          error: `Apenas torneios a partir de amanhã (${minDateD1}, fuso America/Sao_Paulo) podem ser publicados.`,
+        },
         { status: 400 }
       );
     }

@@ -126,5 +126,43 @@ export function formatPlatformDisplayBadge(plataformaOrigem: string): string {
   if (norm === 'bora pro play' || norm === 'boraproplay') return 'BoraProPlay';
   if (norm === 'grippo' || norm === 'gripo') return 'Gripo';
   if (norm === 'spbt tour' || norm === 'cbbt' || norm === 'cbbt / spbt tour') return 'CBBT / SPBT Tour';
+  if (norm === 'torneioja' || norm === 'torneio ja' || norm === 'torneios ja') return 'Torneios Já';
+  if (norm === 'placar app' || norm === 'placar.app') return 'Placar.app';
+  if (norm === 'pro torneios') return 'Pró Torneios';
+  if (norm === 'mundo do atleta' || norm === 'ranking brasil / mundo do atleta') return 'Ranking Brasil';
   return clean;
+}
+
+export function normalizeCanonicalFormats(
+  rawFormats: readonly string[] | null | undefined,
+  esporte?: string | null
+): string[] {
+  const list = (rawFormats ?? []).map((f) => f.trim()).filter(Boolean);
+  if (list.length === 0) {
+    return esporte === 'Tênis'
+      ? ['Simples', 'Dupla Masculina', 'Dupla Feminina']
+      : ['Dupla Masculina', 'Dupla Feminina', 'Mista'];
+  }
+  const out: string[] = [];
+  for (const item of list) {
+    const norm = normalizeCompareText(item);
+    if (norm.includes('rei da praia') || norm.includes('rainha da praia') || norm.includes('rei/rainha')) {
+      out.push('Rei/Rainha da Praia');
+    } else if (norm.includes('super 8') || norm.includes('super8')) {
+      out.push('Super 8');
+    } else if (norm.includes('mist')) {
+      out.push('Mista');
+    } else if (norm.includes('simples')) {
+      out.push('Simples');
+    } else if (norm.includes('masculin')) {
+      out.push('Dupla Masculina');
+    } else if (norm.includes('feminin')) {
+      out.push('Dupla Feminina');
+    } else if (norm === 'duplas' || norm === 'dupla') {
+      out.push('Dupla Masculina', 'Dupla Feminina');
+    } else {
+      out.push(item);
+    }
+  }
+  return Array.from(new Set(out));
 }

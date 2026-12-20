@@ -9,7 +9,10 @@ import {
   X,
 } from 'lucide-react';
 import { ESPORTES, ESTADOS_BRASIL, PLATAFORMAS_INTEGRADAS, type Esporte } from '@/lib/constants';
-import { detectarPlataformaPorUrl } from '@/lib/torneios';
+import {
+  detectarPlataformaPorUrl,
+  getMinActiveDateSaoPauloISO,
+} from '@/lib/torneios';
 import { cn } from '@/lib/utils';
 import type { Torneio } from '@/types/database';
 import {
@@ -199,6 +202,11 @@ export function EnvioRapidoTorneioModal({
     }
     if (!titulo.trim() || !dataInicio || !cidade.trim() || !linkInscricao.trim()) {
       setErro('Preencha Nome do torneio, Cidade, Data de início e Link de inscrição.');
+      return;
+    }
+    const minDateD1 = getMinActiveDateSaoPauloISO();
+    if (dataInicio < minDateD1) {
+      setErro(`Informe uma data de início a partir de amanhã (${minDateD1}, horário de Brasília).`);
       return;
     }
 
@@ -532,6 +540,7 @@ export function EnvioRapidoTorneioModal({
                   id="er-data-ini"
                   type="date"
                   required
+                  min={getMinActiveDateSaoPauloISO()}
                   value={dataInicio}
                   onChange={(e) => {
                     setDataInicio(e.target.value);

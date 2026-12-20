@@ -1,6 +1,8 @@
 import {
   gerarExternalKey,
+  getMinActiveDateISO,
   getTodayISO,
+  isTorneioVigenteD1,
   normalizarTextoComparacao,
   normalizarUF,
   stripHtml,
@@ -136,7 +138,7 @@ function parseRowsTI(
 
     const datasTorneio = parseRangeDatasTI(datasTexto, ano);
     if (!datasTorneio) continue;
-    if (datasTorneio.fim < hoje) continue;
+    if (!isTorneioVigenteD1(datasTorneio.inicio, datasTorneio.fim, hoje)) continue;
 
     const datasInscricao = parseRangeDatasTI(inscricaoTexto, ano);
 
@@ -159,8 +161,8 @@ function parseRowsTI(
       endereco: null,
       categorias: cat.categoriasPadrao,
       modalidades: isBeach
-        ? ['Duplas Masculina', 'Duplas Feminina', 'Duplas Mista']
-        : ['Simples Masculino', 'Simples Feminino', 'Duplas'],
+        ? ['Dupla Masculina', 'Dupla Feminina', 'Mista']
+        : ['Simples', 'Dupla Masculina', 'Dupla Feminina'],
       plataforma_origem: 'Tênis Integrado',
       link_inscricao: linkOficial,
       valor_inscricao: null,
@@ -178,6 +180,7 @@ export async function coletarTorneiosTenisIntegrado(mesesAFrente = 6): Promise<{
   detalhes: string;
 }> {
   const hoje = getTodayISO();
+  const minDateD1 = getMinActiveDateISO(hoje);
   const [anoAtual, mesAtual] = hoje.split('-').map(Number);
 
   const alvos: { cat: CategoriaTI; ano: number; mes: number }[] = [];
@@ -202,7 +205,7 @@ export async function coletarTorneiosTenisIntegrado(mesesAFrente = 6): Promise<{
         const html = await fetchHtml(url, 9000);
         if (!html) return [];
         paginasOk += 1;
-        return parseRowsTI(html, cat, ano, hoje);
+        return parseRowsTI(html, cat, ano, minDateD1);
       })
     );
     for (const lista of resultados) {

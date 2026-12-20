@@ -1,5 +1,6 @@
 import type { Esporte } from '@/lib/constants';
-import { buildDedupeKey, resolveSourcePlatformSlug } from './dedupe';
+import { getMinActiveDateSaoPauloISO } from '@/lib/torneios';
+import { buildDedupeKey, normalizeCanonicalFormats, resolveSourcePlatformSlug } from './dedupe';
 import type { BatchPreviewItem, TournamentDraft } from './types';
 import {
   extractCategoriesFromText,
@@ -100,7 +101,7 @@ function parseDelimitedCalendar(
       cidade,
       estado,
       local_nome,
-      modalidades: modalidades.length > 0 ? modalidades : ['Dupla Masculina', 'Dupla Feminina', 'Mista'],
+      modalidades: normalizeCanonicalFormats(modalidades, esporte),
       categorias,
       valor_inscricao: row.valor_inscricao || row.valor || '',
       premiacao: row.premiacao || '',
@@ -166,13 +167,14 @@ export function parsePdfOrCsvCalendar(
         cidade,
         estado,
         local_nome: `${cidade} - ${estado}`,
-        modalidades: formatos.length > 0 ? formatos : ['Dupla Masculina', 'Dupla Feminina', 'Mista'],
+        modalidades: normalizeCanonicalFormats(formatos, esporte),
         categorias: extractCategoriesFromText(line),
         link_inscricao,
       });
     }
   }
 
+  const minDateD1 = getMinActiveDateSaoPauloISO();
   const seenKeys = new Set<string>();
   return drafts.map((draft, index) => {
     const dedupeKey = buildDedupeKey({
@@ -190,9 +192,11 @@ export function parsePdfOrCsvCalendar(
       ? 'Título ausente'
       : !draft.data_inicio
         ? 'Data inválida'
-        : !draft.esporte
-          ? 'Modalidade ausente'
-          : undefined;
+        : draft.data_inicio < minDateD1
+          ? `Data menor que amanhã (${minDateD1})`
+          : !draft.esporte
+            ? 'Modalidade ausente'
+            : undefined;
 
     return {
       id: `${index}-${dedupeKey}`,

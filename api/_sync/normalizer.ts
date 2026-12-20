@@ -426,10 +426,96 @@ export function normalizarDataISO(raw: string | null | undefined): string | null
 }
 
 export function getTodayISO(): string {
-  const now = new Date();
-  // Ajusta para horário de Brasília (UTC-3)
-  const brt = new Date(now.getTime() - 3 * 60 * 60 * 1000);
-  return brt.toISOString().slice(0, 10);
+  // Fuso oficial único para todas as 21 fontes: America/Sao_Paulo
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const y = parts.find((p) => p.type === 'year')?.value ?? '2026';
+  const m = parts.find((p) => p.type === 'month')?.value ?? '01';
+  const d = parts.find((p) => p.type === 'day')?.value ?? '01';
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Retorna a data mínima vigente (D+1 = amanhã no fuso America/Sao_Paulo) no formato YYYY-MM-DD.
+ */
+export function getMinActiveDateISO(hojeSaoPauloISO = getTodayISO()): string {
+  const [y, m, d] = hojeSaoPauloISO.split('-').map(Number);
+  const next = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + 1));
+  const ny = next.getUTCFullYear();
+  const nm = String(next.getUTCMonth() + 1).padStart(2, '0');
+  const nd = String(next.getUTCDate()).padStart(2, '0');
+  return `${ny}-${nm}-${nd}`;
+}
+
+/**
+ * Modo da regra de vigência D+1:
+ * - 'estrito_data_inicio': exige `data_inicio >= hoje + 1` (torneios que começam hoje ou antes já fecharam inscrições e são descartados).
+ * - Para flexibilizar no futuro para torneios multi-dia em andamento, basta alterar para comparar `(dataFim || dataInicio) >= minDate`.
+ */
+export const MODO_VIGENCIA_D1: 'estrito_data_inicio' | 'multidia_data_fim' = 'estrito_data_inicio';
+
+export function isTorneioVigenteD1(
+  dataInicio: string | null | undefined,
+  dataFim?: string | null,
+  minDateISO = getMinActiveDateISO()
+): boolean {
+  if (!dataInicio) return false;
+  const ref = MODO_VIGENCIA_D1 === 'estrito_data_inicio' ? dataInicio : dataFim || dataInicio;
+  return ref.slice(0, 10) >= minDateISO;
+}
+
+export function normalizarNomePlataforma(plataformaRaw: string, url = ''): string {
+  const trimmed = (plataformaRaw || '').trim();
+  const norm = normalizarTextoComparacao(trimmed);
+  if (!norm) return detectarPlataforma(url);
+  if (norm === 'bora pro play' || norm === 'boraproplay') return 'BoraProPlay';
+  if (norm === 'grippo' || norm === 'gripo') return 'Gripo';
+  if (norm === 'spbt tour' || norm === 'cbbt' || norm === 'cbbt / spbt tour') return 'CBBT / SPBT Tour';
+  if (norm === 'torneioja' || norm === 'torneio ja' || norm === 'torneios ja') return 'Torneios Já';
+  if (norm === 'placar app' || norm === 'placar.app') return 'Placar.app';
+  if (norm === 'pro torneios') return 'Pró Torneios';
+  if (norm === 'mundo do atleta' || norm === 'ranking brasil / mundo do atleta') return 'Ranking Brasil';
+  return trimmed;
+}
+
+export function normalizarModalidadesPadrao(
+  rawModalidades: readonly string[] | null | undefined,
+  esporte?: EsporteSync | null
+): string[] {
+  const entrada = (rawModalidades ?? []).map((m) => m.trim()).filter(Boolean);
+  if (entrada.length === 0) {
+    return esporte === 'Tênis'
+      ? ['Simples', 'Dupla Masculina', 'Dupla Feminina']
+      : ['Dupla Masculina', 'Dupla Feminina', 'Mista'];
+  }
+
+  const out: string[] = [];
+  for (const item of entrada) {
+    const norm = normalizarTextoComparacao(item);
+    if (norm.includes('rei da praia') || norm.includes('rainha da praia') || norm.includes('rei/rainha')) {
+      out.push('Rei/Rainha da Praia');
+    } else if (norm.includes('super 8') || norm.includes('super8')) {
+      out.push('Super 8');
+    } else if (norm.includes('mist')) {
+      out.push('Mista');
+    } else if (norm.includes('simples')) {
+      out.push('Simples');
+    } else if (norm.includes('masculin')) {
+      out.push('Dupla Masculina');
+    } else if (norm.includes('feminin')) {
+      out.push('Dupla Feminina');
+    } else if (norm === 'duplas' || norm === 'dupla') {
+      out.push('Dupla Masculina', 'Dupla Feminina');
+    } else {
+      out.push(item);
+    }
+  }
+
+  return Array.from(new Set(out));
 }
 
 export function extrairCategorias(texto: string): string[] {
@@ -768,8 +854,10 @@ export function prepararTorneioManual(t: Record<string, unknown>): ResultadoPrep
   const cidade = String(t.cidade ?? 'São Paulo').trim() || 'São Paulo';
   const estado = normalizarUF(String(t.estado ?? 'SP'));
   const localNome = String(t.local_nome ?? '').trim() || `${cidade} - ${estado}`;
-  const plataforma =
-    String(t.plataforma_origem ?? '').trim() || detectarPlataforma(linkSeguro);
+  const plataforma = normalizarNomePlataforma(
+    String(t.plataforma_origem ?? '').trim() || detectarPlataforma(linkSeguro),
+    linkSeguro
+  );
 
   const categorias = Array.isArray(t.categorias)
     ? t.categorias.map((c) => String(c).trim()).filter(Boolean)
@@ -780,12 +868,13 @@ export function prepararTorneioManual(t: Record<string, unknown>): ResultadoPrep
 
   const modalidadesPadrao =
     esporte === 'Tênis'
-      ? ['Simples Masculino', 'Simples Feminino', 'Duplas']
-      : ['Duplas Masculina', 'Duplas Feminina', 'Duplas Mista'];
+      ? ['Simples', 'Dupla Masculina', 'Dupla Feminina']
+      : ['Dupla Masculina', 'Dupla Feminina', 'Mista'];
 
-  const modalidades = Array.isArray(t.modalidades)
+  const modalidadesBrutas = Array.isArray(t.modalidades)
     ? t.modalidades.map((m) => String(m).trim()).filter(Boolean)
     : modalidadesPadrao;
+  const modalidades = normalizarModalidadesPadrao(modalidadesBrutas, esporte);
 
   const explicitKey = typeof t.external_key === 'string' ? t.external_key.trim().toLowerCase() : '';
   const letzIdMatch = linkSeguro.match(/letzplay\.me\/[^/]+\/(?:tourneys|tournaments)\/(\d+)/i);

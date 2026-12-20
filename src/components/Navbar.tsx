@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 
 interface NavbarProps {
   totalTorneios?: number | null;
+  ultimaAtualizacao?: string | null;
   isDark?: boolean;
   onToggleTheme?: () => void;
   onEnviarTorneio?: () => void;
@@ -21,6 +22,7 @@ const NAV_LINKS = [
 
 export function Navbar({
   totalTorneios,
+  ultimaAtualizacao,
   isDark = false,
   onToggleTheme,
   onEnviarTorneio,
@@ -119,7 +121,14 @@ export function Navbar({
                   : 'border-zinc-200 bg-zinc-100 text-[#111111]'
               )}
             >
-              Atualizado em {new Date().toLocaleDateString('pt-BR')}
+              Atualizado em{' '}
+              {ultimaAtualizacao ||
+                new Intl.DateTimeFormat('pt-BR', {
+                  timeZone: 'America/Sao_Paulo',
+                  day: '2-digit',
+                  month: '2-digit',
+                  year: 'numeric',
+                }).format(new Date())}
             </span>
           ) : (
             <Link

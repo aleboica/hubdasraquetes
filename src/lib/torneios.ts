@@ -14,9 +14,50 @@ export function toISODateLocal(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
+export function getTodaySaoPauloISO(): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const y = parts.find((p) => p.type === 'year')?.value ?? '2026';
+  const m = parts.find((p) => p.type === 'month')?.value ?? '01';
+  const d = parts.find((p) => p.type === 'day')?.value ?? '01';
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Data mínima vigente global (D+1 = amanhã no fuso America/Sao_Paulo) em YYYY-MM-DD.
+ */
+export function getMinActiveDateSaoPauloISO(todayIso = getTodaySaoPauloISO()): string {
+  const [y, m, d] = todayIso.split('-').map(Number);
+  const next = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + 1));
+  const ny = next.getUTCFullYear();
+  const nm = String(next.getUTCMonth() + 1).padStart(2, '0');
+  const nd = String(next.getUTCDate()).padStart(2, '0');
+  return `${ny}-${nm}-${nd}`;
+}
+
+/**
+ * Regra global D+1 (America/Sao_Paulo):
+ * Padrão estrito ('estrito_data_inicio'): exige `data_inicio >= hoje + 1` e `prazo_inscricao` não vencido.
+ * Para flexibilizar no futuro para torneios de múltiplos dias já iniciados, basta trocar `torneio.data_inicio`
+ * por `(torneio.data_fim || torneio.data_inicio)` na comparação com `minDateIso`.
+ */
+export function isTorneioVigenteD1(
+  torneio: Pick<Torneio, 'data_inicio' | 'data_fim' | 'prazo_inscricao'>,
+  minDateIso = getMinActiveDateSaoPauloISO(),
+  todayIso = getTodaySaoPauloISO()
+): boolean {
+  if (!torneio.data_inicio) return false;
+  if (torneio.data_inicio.slice(0, 10) < minDateIso) return false;
+  if (torneio.prazo_inscricao && torneio.prazo_inscricao.slice(0, 10) < todayIso) return false;
+  return true;
+}
+
 export function getTodayLocal(): Date {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return parseLocalDate(getTodaySaoPauloISO());
 }
 
 const MESES_CURTOS = [
@@ -89,10 +130,28 @@ export function formatTimestampBR(isoStr: string): string {
   const date = new Date(isoStr);
   if (Number.isNaN(date.getTime())) return '';
   return new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
   }).format(date);
+}
+
+export function formatDateTimeSaoPauloBR(isoStr: string): string {
+  const date = new Date(isoStr);
+  if (Number.isNaN(date.getTime())) return '';
+  const data = new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(date);
+  const hora = new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
+  return `${data} · ${hora}`;
 }
 
 export function getDaysUntil(dateStr: string): number {
@@ -192,23 +251,28 @@ export function classificarRegiaoSP(cidade: string): Exclude<RegiaoSP, ''> {
 }
 
 export function matchesPeriodo(
-  torneio: Pick<Torneio, 'data_inicio' | 'data_fim'>,
+  torneio: Pick<Torneio, 'data_inicio' | 'data_fim' | 'prazo_inscricao'>,
   periodo: PeriodoFiltro,
   dataEspecifica?: string,
   intervalo?: IntervaloPersonalizado
 ): boolean {
+  if (!isTorneioVigenteD1(torneio)) {
+    return false;
+  }
+
   const today = getTodayLocal();
+  const minActiveDate = parseLocalDate(getMinActiveDateSaoPauloISO());
   const inicio = parseLocalDate(torneio.data_inicio);
   const fim = torneio.data_fim ? parseLocalDate(torneio.data_fim) : inicio;
 
   if (periodo === 'todos') {
-    return fim >= today;
+    return inicio >= minActiveDate;
   }
 
   if (periodo === 'proximos_7') {
     const limite = new Date(today);
     limite.setDate(limite.getDate() + 7);
-    return inicio <= limite && fim >= today;
+    return inicio >= minActiveDate && inicio <= limite;
   }
 
   if (periodo === 'fim_de_semana') {

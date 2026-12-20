@@ -4,7 +4,8 @@ import {
   extrairModalidades,
   extrairValorInscricao,
   gerarExternalKey,
-  getTodayISO,
+  getMinActiveDateISO,
+  isTorneioVigenteD1,
   normalizarDataISO,
   normalizarTextoComparacao,
   normalizarUF,
@@ -142,8 +143,8 @@ export function parseSymplaEventHtml(html: string, fallbackUrl: string): Torneio
   if (!dataInicio) return null;
   const dataFim = normalizarDataISO(ev.endDate) ?? dataInicio;
 
-  const hoje = getTodayISO();
-  if (dataFim < hoje) return null;
+  const minDateD1 = getMinActiveDateISO();
+  if (!isTorneioVigenteD1(dataInicio, dataFim, minDateD1)) return null;
 
   const addr = ev.eventsAddress;
   if (addr?.country && !normalizarTextoComparacao(addr.country).includes('brasil')) {

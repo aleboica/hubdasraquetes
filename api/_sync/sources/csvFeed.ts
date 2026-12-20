@@ -1,4 +1,10 @@
-import { getTodayISO, normalizarLinhaCsv, normalizarUrlSegura, parseCsvRows } from '../normalizer.js';
+import {
+  getMinActiveDateISO,
+  isTorneioVigenteD1,
+  normalizarLinhaCsv,
+  normalizarUrlSegura,
+  parseCsvRows,
+} from '../normalizer.js';
 import type { TorneioNormalizado } from '../types.js';
 
 export async function coletarTorneiosCsvFeeds(): Promise<{
@@ -18,7 +24,7 @@ export async function coletarTorneiosCsvFeeds(): Promise<{
     };
   }
 
-  const hoje = getTodayISO();
+  const minDateD1 = getMinActiveDateISO();
   const itens: TorneioNormalizado[] = [];
   let feedsOk = 0;
 
@@ -35,8 +41,7 @@ export async function coletarTorneiosCsvFeeds(): Promise<{
       for (const row of rows) {
         const norm = normalizarLinhaCsv(row, 'feed-csv');
         if (!norm) continue;
-        const fim = norm.data_fim ?? norm.data_inicio;
-        if (fim < hoje) continue;
+        if (!isTorneioVigenteD1(norm.data_inicio, norm.data_fim, minDateD1)) continue;
         itens.push(norm);
       }
     } catch {

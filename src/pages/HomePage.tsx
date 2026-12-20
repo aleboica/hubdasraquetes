@@ -27,11 +27,12 @@ import { ESPORTE_ESTILOS, ESPORTES, ESTADOS_BRASIL, type Esporte } from '@/lib/c
 import {
   buildWhatsAppShareUrl,
   formatDateRange,
+  formatDateTimeSaoPauloBR,
   formatFullDateBR,
   classificarRegiaoSP,
-  getTodayLocal,
+  getMinActiveDateSaoPauloISO,
+  isTorneioVigenteD1,
   matchesPeriodo,
-  parseLocalDate,
   trackInscricaoClick,
   trackWhatsAppShare,
   type PeriodoFiltro,
@@ -164,6 +165,7 @@ export default function HomePage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [torneios, setTorneios] = useState<Torneio[]>([]);
+  const [ultimaAtualizacao, setUltimaAtualizacao] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -286,17 +288,42 @@ export default function HomePage() {
     setLoading(true);
     setLoadError(null);
     try {
-      const { data, error } = await neon
-        .from('torneios')
-        .select('*')
-        .eq('status', 'publicado')
-        .order('data_inicio', { ascending: true });
+      const minDateD1 = getMinActiveDateSaoPauloISO();
+      const [{ data, error }, logRes] = await Promise.all([
+        neon
+          .from('torneios')
+          .select('*')
+          .eq('status', 'publicado')
+          .gte('data_inicio', minDateD1)
+          .order('data_inicio', { ascending: true }),
+        neon
+          .from('ingestion_logs')
+          .select('created_at')
+          .order('created_at', { ascending: false })
+          .limit(1),
+      ]);
 
       if (error) {
         console.error('[Hub das Raquetes] Erro ao buscar torneios:', error);
         setLoadError('Não foi possível carregar os torneios no momento. Tente novamente.');
       } else {
-        setTorneios((data as Torneio[]) ?? []);
+        const lista = ((data as Torneio[]) ?? []).filter((t) => isTorneioVigenteD1(t, minDateD1));
+        setTorneios(lista);
+
+        const lastLogIso = (logRes.data as { created_at?: string }[] | null)?.[0]?.created_at;
+        const maxTorneioSync = lista.reduce<string>(
+          (max, item) => (item.ultima_sincronizacao > max ? item.ultima_sincronizacao : max),
+          ''
+        );
+        const bestTimestamp =
+          lastLogIso && maxTorneioSync
+            ? lastLogIso > maxTorneioSync
+              ? lastLogIso
+              : maxTorneioSync
+            : lastLogIso || maxTorneioSync;
+        if (bestTimestamp) {
+          setUltimaAtualizacao(formatDateTimeSaoPauloBR(bestTimestamp));
+        }
       }
     } catch (err) {
       console.error('[Hub das Raquetes] Exceção ao carregar torneios:', err);
@@ -320,11 +347,8 @@ export default function HomePage() {
   }, [torneioAtivo]);
 
   const metricas = useMemo(() => {
-    const today = getTodayLocal();
-    const ativos = torneios.filter((t) => {
-      const fim = t.data_fim ? parseLocalDate(t.data_fim) : parseLocalDate(t.data_inicio);
-      return fim >= today;
-    });
+    const minDateD1 = getMinActiveDateSaoPauloISO();
+    const ativos = torneios.filter((t) => isTorneioVigenteD1(t, minDateD1));
     const proximos7 = ativos.filter((t) => matchesPeriodo(t, 'proximos_7'));
     const cidades = new Set(ativos.map((t) => `${t.cidade} - ${t.estado}`));
     const cidadesNomes = Array.from(new Set(ativos.map((t) => t.cidade))).sort((a, b) =>
@@ -348,7 +372,8 @@ export default function HomePage() {
       if (t.esporte in porEsporte) {
         porEsporte[t.esporte] += 1;
       }
-      porPlataforma[t.plataforma_origem] = (porPlataforma[t.plataforma_origem] ?? 0) + 1;
+      const platCanonica = formatPlatformDisplayBadge(t.plataforma_origem);
+      porPlataforma[platCanonica] = (porPlataforma[platCanonica] ?? 0) + 1;
     }
 
     return {
@@ -372,11 +397,9 @@ export default function HomePage() {
     const termoOnde = normalizarBusca(ondeFiltro);
     const termoNormalizado = termoOnde.replace(/\s*-\s*/g, ' ').replace(/\s+/g, ' ');
 
-    const today = getTodayLocal();
+    const minDateD1 = getMinActiveDateSaoPauloISO();
     const filtrados = torneios.filter((t) => {
-      const fim = t.data_fim ? parseLocalDate(t.data_fim) : parseLocalDate(t.data_inicio);
-      if (fim < today) return false;
-      if (t.prazo_inscricao && parseLocalDate(t.prazo_inscricao) < today) return false;
+      if (!isTorneioVigenteD1(t, minDateD1)) return false;
       if (esporteFiltro !== 'Todos' && t.esporte !== esporteFiltro) return false;
       if (estadoFiltro && t.estado !== estadoFiltro) return false;
       if (
@@ -400,7 +423,13 @@ export default function HomePage() {
           if (!bairros.some((b) => textoLocal.includes(b))) return false;
         }
       }
-      if (plataformaFiltro && t.plataforma_origem !== plataformaFiltro) return false;
+      if (
+        plataformaFiltro &&
+        formatPlatformDisplayBadge(t.plataforma_origem) !==
+          formatPlatformDisplayBadge(plataformaFiltro)
+      ) {
+        return false;
+      }
 
       if (termoNome) {
         const nomeHaystack = normalizarBusca(
@@ -451,26 +480,13 @@ export default function HomePage() {
       return true;
     });
 
-    const isAtivo = (t: Torneio) => {
-      const fim = t.data_fim ? parseLocalDate(t.data_fim) : parseLocalDate(t.data_inicio);
-      return fim >= today;
-    };
-
     return [...filtrados].sort((a, b) => {
       if (termoNormalizado) {
         const aCidade = normalizarBusca(`${a.cidade} ${a.estado}`).includes(termoNormalizado) ? 0 : 1;
         const bCidade = normalizarBusca(`${b.cidade} ${b.estado}`).includes(termoNormalizado) ? 0 : 1;
         if (aCidade !== bCidade) return aCidade - bCidade;
       }
-
-      const aAtivo = isAtivo(a);
-      const bAtivo = isAtivo(b);
-      if (aAtivo !== bAtivo) return aAtivo ? -1 : 1;
-
-      if (aAtivo) {
-        return (a.data_fim || a.data_inicio).localeCompare(b.data_fim || b.data_inicio);
-      }
-      return (b.data_fim || b.data_inicio).localeCompare(a.data_fim || a.data_inicio);
+      return (a.data_fim || a.data_inicio).localeCompare(b.data_fim || b.data_inicio);
     });
   }, [
     torneios,
@@ -638,6 +654,7 @@ export default function HomePage() {
     >
       <Navbar
         totalTorneios={loading ? null : metricas.totalAtivos}
+        ultimaAtualizacao={ultimaAtualizacao}
         isDark={isDark}
         onToggleTheme={toggleTheme}
         onEnviarTorneio={abrirNovoEnvioRapido}

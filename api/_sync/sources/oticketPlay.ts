@@ -1,7 +1,8 @@
 import {
   classificarEsporte,
   gerarExternalKey,
-  getTodayISO,
+  getMinActiveDateISO,
+  isTorneioVigenteD1,
   normalizarDataISO,
   normalizarUF,
   normalizarUrlSegura,
@@ -48,7 +49,7 @@ export async function coletarTorneiosOTicketPlay(): Promise<{
   itens: TorneioNormalizado[];
   detalhes: string;
 }> {
-  const hoje = getTodayISO();
+  const minDateD1 = getMinActiveDateISO();
 
   // modality=2 corresponde a Beach Tennis/Raquete no OTicket Play; consultamos também lista geral filtrando por raquete
   const [mod2, geral] = await Promise.all([
@@ -67,7 +68,7 @@ export async function coletarTorneiosOTicketPlay(): Promise<{
     const dataInicio = normalizarDataISO(ev.date);
     if (!dataInicio) continue;
     const dataFim = normalizarDataISO(ev.end_date) ?? dataInicio;
-    if (dataFim < hoje) continue;
+    if (!isTorneioVigenteD1(dataInicio, dataFim, minDateD1)) continue;
 
     const link = ev.custom_url
       ? `https://oticketplay.com.br/event/${ev.custom_url}`
@@ -90,7 +91,7 @@ export async function coletarTorneiosOTicketPlay(): Promise<{
         local_nome: (ev.place || ev.producer_fantasy_name || `${ev.city || 'Brasil'}`).trim(),
         endereco: null,
         categorias: ['Iniciante', 'D', 'C', 'B', 'A', 'Open'],
-        modalidades: ['Duplas Masculina', 'Duplas Feminina', 'Duplas Mista'],
+        modalidades: ['Dupla Masculina', 'Dupla Feminina', 'Mista'],
         plataforma_origem: 'OTicket Play',
         link_inscricao: link,
         valor_inscricao: null,

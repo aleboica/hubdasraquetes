@@ -16,7 +16,7 @@ import {
   Webhook,
 } from 'lucide-react';
 import { ESPORTES, type Esporte } from '@/lib/constants';
-import { formatTimestampBR } from '@/lib/torneios';
+import { formatDateTimeSaoPauloBR, formatTimestampBR, getMinActiveDateSaoPauloISO } from '@/lib/torneios';
 import { cn } from '@/lib/utils';
 import { Navbar } from '@/components/Navbar';
 import { EnvioRapidoTorneioModal } from '@/components/EnvioRapidoTorneioModal';
@@ -88,6 +88,8 @@ export default function AdminFontesPage() {
     tipo: 'ok' | 'erro';
     texto: string;
   } | null>(null);
+  const [rodandoCron, setRodandoCron] = useState(false);
+  const [cronMsg, setCronMsg] = useState<string | null>(null);
 
   const carregar = useCallback(async () => {
     setLoading(true);
@@ -102,6 +104,60 @@ export default function AdminFontesPage() {
   useEffect(() => {
     void carregar();
   }, [carregar]);
+
+  const ultimaAtualizacaoGlobal = useMemo(() => {
+    const latestLog = dashboard?.logs[0]?.created_at;
+    const latestSource = (dashboard?.sources ?? []).reduce<string>(
+      (max, s) => (s.effectiveLastUpdate && s.effectiveLastUpdate > max ? s.effectiveLastUpdate : max),
+      ''
+    );
+    const best =
+      latestLog && latestSource
+        ? latestLog > latestSource
+          ? latestLog
+          : latestSource
+        : latestLog || latestSource;
+    return best ? formatDateTimeSaoPauloBR(best) : null;
+  }, [dashboard]);
+
+  async function handleDispararDailySync() {
+    const token =
+      adminToken.trim() ||
+      window.prompt('Informe o ADMIN_SYNC_TOKEN (ou CRON_SECRET) para executar /api/cron/daily-sync:')?.trim() ||
+      '';
+    if (!token) return;
+    setAdminToken(token);
+    sessionStorage.setItem(ADMIN_TOKEN_SESSION_KEY, token);
+    setRodandoCron(true);
+    setCronMsg(null);
+    try {
+      const res = await fetch('/api/cron/daily-sync', {
+        method: 'POST',
+        headers: { 'x-admin-token': token },
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        total_inseridos?: number;
+        total_atualizados?: number;
+        total_duplicados_ignorados?: number;
+        encerrados_automaticamente?: number;
+        data_minima_vigente_d1?: string;
+      };
+      if (!res.ok || !json.ok) {
+        setCronMsg(`Erro: ${json.error || 'Falha ao executar /api/cron/daily-sync.'}`);
+        return;
+      }
+      setCronMsg(
+        `Sync matinal concluído (D+1 >= ${json.data_minima_vigente_d1}): +${json.total_inseridos ?? 0} novos, ~${json.total_atualizados ?? 0} atualizados, =${json.total_duplicados_ignorados ?? 0} duplicatas ignoradas, -${json.encerrados_automaticamente ?? 0} expirados removidos.`
+      );
+      await carregar();
+    } catch {
+      setCronMsg('Endpoint /api/cron/daily-sync disponível no ambiente publicado na Vercel.');
+    } finally {
+      setRodandoCron(false);
+    }
+  }
 
   const fontesFiltradas = useMemo(() => {
     const all = dashboard?.sources ?? [];
@@ -252,7 +308,10 @@ export default function AdminFontesPage() {
 
   return (
     <div className="min-h-[100dvh] bg-[#F8F9FA] text-[#111111]">
-      <Navbar totalTorneios={dashboard?.totalActiveTournaments ?? null} />
+      <Navbar
+        totalTorneios={dashboard?.totalActiveTournaments ?? null}
+        ultimaAtualizacao={ultimaAtualizacaoGlobal}
+      />
 
       <main className="mx-auto max-w-7xl space-y-8 px-4 pt-28 pb-20 sm:px-6 lg:px-8">
         {/* Topo e navegação */}
@@ -269,12 +328,25 @@ export default function AdminFontesPage() {
               Painel das 21 Fontes & Ingestão Híbrida
             </h1>
             <p className="mt-1 text-sm text-zinc-600">
-              Monitoramento unificado de sincronização automática, parser de URL, importador PDF/CSV com{' '}
-              <code className="rounded bg-zinc-200 px-1.5 py-0.5 text-xs">dedupe_key</code> e captura rápida para apps fechados.
+              Regra global ativa: somente torneios a partir de <strong>amanhã ({getMinActiveDateSaoPauloISO()} · America/Sao_Paulo)</strong>. Cron automático diário às <strong>06:00 BRT</strong>.
+              {ultimaAtualizacaoGlobal ? ` Última atualização: ${ultimaAtualizacaoGlobal}.` : ''}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => void handleDispararDailySync()}
+              disabled={rodandoCron}
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-4 text-xs font-semibold text-[#111111] hover:bg-zinc-100 disabled:opacity-60 cursor-pointer"
+            >
+              {rodandoCron ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="h-3.5 w-3.5 text-[#65A30D]" />
+              )}
+              Rodar Cron D+1 Agora
+            </button>
             <Link
               to="/sincronizar"
               className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-4 text-xs font-semibold text-[#111111] hover:bg-zinc-100"
@@ -303,6 +375,12 @@ export default function AdminFontesPage() {
             </button>
           </div>
         </div>
+
+        {cronMsg && (
+          <div className="rounded-2xl border border-zinc-200 bg-white px-4 py-3 text-xs font-semibold text-[#111111] shadow-sm">
+            {cronMsg}
+          </div>
+        )}
 
         {/* Métricas gerais */}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">

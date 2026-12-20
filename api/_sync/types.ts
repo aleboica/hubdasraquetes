@@ -60,9 +60,12 @@ export interface SyncSourceSummary {
 
 export interface SyncRunReport {
   executado_em: string;
+  fuso_horario?: string;
+  data_minima_vigente_d1?: string;
   encerrados_automaticamente: number;
   fontes: SyncSourceSummary[];
   total_encontrados: number;
   total_inseridos: number;
   total_atualizados: number;
+  total_duplicados_ignorados?: number;
 }

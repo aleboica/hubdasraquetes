@@ -1,7 +1,7 @@
 import {
   detectarPlataforma,
   gerarExternalKey,
-  getTodayISO,
+  getMinActiveDateISO,
   normalizarUrlSegura,
   stripHtml,
 } from '../normalizer.js';
@@ -47,7 +47,7 @@ export async function coletarTorneiosRankingBt(): Promise<{
   itens: TorneioNormalizado[];
   detalhes: string;
 }> {
-  const hoje = getTodayISO();
+  const minDateD1 = getMinActiveDateISO();
   const listHtml = await fetchHtml('https://www.rankingbt.com.br/torneios', 10000);
   if (!listHtml) {
     return { itens: [], detalhes: 'Não foi possível acessar rankingbt.com.br/torneios.' };
@@ -63,7 +63,7 @@ export async function coletarTorneiosRankingBt(): Promise<{
     vistos.add(slug);
     const dm = slug.match(/(\d{4}-\d{2}-\d{2})$/);
     if (!dm) continue;
-    if (dm[1] >= hoje) {
+    if (dm[1] >= minDateD1) {
       futuros.push({ slug, dataSlug: dm[1] });
     }
   }
@@ -124,7 +124,7 @@ export async function coletarTorneiosRankingBt(): Promise<{
           local_nome: `${cidade} · Ranking BT`,
           endereco: null,
           categorias: ['Iniciante', 'D', 'C', 'B', 'A', 'Open'],
-          modalidades: ['Duplas Masculina', 'Duplas Feminina', 'Duplas Mista'],
+          modalidades: ['Dupla Masculina', 'Dupla Feminina', 'Mista'],
           plataforma_origem: plataforma === 'Site Oficial' ? 'Ranking BT' : plataforma,
           link_inscricao: linkInscricao,
           valor_inscricao: null,

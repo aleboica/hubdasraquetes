@@ -1,10 +1,12 @@
 import { neon } from '@/lib/neon';
 import type { Esporte } from '@/lib/constants';
+import { getMinActiveDateSaoPauloISO, isTorneioVigenteD1 } from '@/lib/torneios';
 import type { IngestionLog, IngestionSource, Torneio } from '@/types/database';
 import {
   buildDedupeKey,
   formatPlatformDisplayBadge,
   isNonAutoReadableTournament,
+  normalizeCanonicalFormats,
   normalizeCompareText,
   resolveSourcePlatformSlug,
 } from './dedupe';
@@ -25,6 +27,7 @@ export {
   buildDedupeKey,
   formatPlatformDisplayBadge,
   isNonAutoReadableTournament,
+  normalizeCanonicalFormats,
   normalizeCompareText,
   parsePdfOrCsvCalendar,
   parseWhatsAppOrInstagramText,
@@ -164,14 +167,15 @@ export async function checkExistingDedupeKeysInDb(dedupeKeys: string[]): Promise
 }
 
 export async function loadSourcesStatusDashboard(): Promise<AdminSourcesDashboardData> {
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const minDateD1 = getMinActiveDateSaoPauloISO();
 
   const [sourcesRes, torneiosRes, logsRes] = await Promise.all([
     neon.from('ingestion_sources').select('*').order('name', { ascending: true }),
     neon
       .from('torneios')
-      .select('id, plataforma_origem, source_platform, data_inicio, data_fim, status, verification_status, ultima_sincronizacao')
-      .eq('status', 'publicado'),
+      .select('id, plataforma_origem, source_platform, data_inicio, data_fim, prazo_inscricao, status, verification_status, ultima_sincronizacao')
+      .eq('status', 'publicado')
+      .gte('data_inicio', minDateD1),
     neon.from('ingestion_logs').select('*').order('created_at', { ascending: false }).limit(25),
   ]);
 
@@ -188,10 +192,11 @@ export async function loadSourcesStatusDashboard(): Promise<AdminSourcesDashboar
     | 'source_platform'
     | 'data_inicio'
     | 'data_fim'
+    | 'prazo_inscricao'
     | 'status'
     | 'verification_status'
     | 'ultima_sincronizacao'
-  >[]).filter((t) => (t.data_fim || t.data_inicio) >= todayIso);
+  >[]).filter((t) => isTorneioVigenteD1(t, minDateD1));
 
   const countsBySlug = new Map<
     string,

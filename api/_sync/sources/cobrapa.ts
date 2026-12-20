@@ -1,6 +1,8 @@
 import {
   gerarExternalKey,
+  getMinActiveDateISO,
   getTodayISO,
+  isTorneioVigenteD1,
   normalizarTextoComparacao,
   normalizarUF,
   stripHtml,
@@ -112,7 +114,7 @@ function parseCardsCobrapa(
 
     const dataInicio = `${ano}-${mesIni}-${diaIni}`;
     const dataFim = `${anoFim}-${mesFim}-${diaFim}`;
-    if (dataFim < hoje) continue;
+    if (!isTorneioVigenteD1(dataInicio, dataFim, hoje)) continue;
 
     const { cidade, estado } = inferirCidadeUfPadel(titulo, localNome);
 
@@ -128,7 +130,7 @@ function parseCardsCobrapa(
       local_nome: localNome || `${cidade} - ${estado}`,
       endereco: null,
       categorias: ['1ª', '2ª', '3ª', '4ª', '5ª', 'Open'],
-      modalidades: ['Duplas Masculina', 'Duplas Feminina', 'Duplas Mista'],
+      modalidades: ['Dupla Masculina', 'Dupla Feminina', 'Mista'],
       plataforma_origem: 'COBRAPA',
       link_inscricao: link,
       valor_inscricao: null,
@@ -148,6 +150,7 @@ export async function coletarTorneiosCobrapa(mesesAFrente = 12): Promise<{
   detalhes: string;
 }> {
   const hoje = getTodayISO();
+  const minDateD1 = getMinActiveDateISO(hoje);
   const [anoAtual, mesAtual] = hoje.split('-').map(Number);
 
   const mesesAlvo: { ano: number; mes: number }[] = [];
@@ -176,7 +179,7 @@ export async function coletarTorneiosCobrapa(mesesAFrente = 12): Promise<{
           if (!res.ok) return [];
           const html = await res.text();
           mesesLidos += 1;
-          return parseCardsCobrapa(html, ano, mes, hoje);
+          return parseCardsCobrapa(html, ano, mes, minDateD1);
         } catch {
           return [];
         } finally {

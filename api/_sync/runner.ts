@@ -4,6 +4,7 @@ import {
   registrarSyncLog,
   upsertTorneios,
 } from './db.js';
+import { getMinActiveDateISO } from './normalizer.js';
 import { coletarTorneiosCobrapa } from './sources/cobrapa.js';
 import { coletarTorneiosCsvFeeds } from './sources/csvFeed.js';
 import { coletarTorneiosItfBeachTennis } from './sources/itfBeachTennis.js';
@@ -23,7 +24,8 @@ interface FonteColeta {
 
 export async function executarSincronizacaoCompleta(): Promise<SyncRunReport> {
   const fontes: SyncSourceSummary[] = [];
-  const encerrados = await limparTorneiosAntigos();
+  const minDateD1 = getMinActiveDateISO();
+  let totalDuplicados = 0;
 
   const listaFontes: FonteColeta[] = [
     {
@@ -76,6 +78,7 @@ export async function executarSincronizacaoCompleta(): Promise<SyncRunReport> {
     });
   }
 
+  // 1. Executa sincronização de todas as fontes automáticas e feeds ativos
   for (let idx = 0; idx < listaFontes.length; idx++) {
     const f = listaFontes[idx];
     try {
@@ -85,12 +88,14 @@ export async function executarSincronizacaoCompleta(): Promise<SyncRunReport> {
         verificationStatus: 'verified',
         sourcePlatformOverride: f.slug,
       });
+      totalDuplicados += duplicados;
+
       const summary: SyncSourceSummary = {
         fonte: f.nome,
         encontrados: resultado.itens.length,
         inseridos,
         atualizados,
-        encerrados: idx === 0 ? encerrados : 0,
+        encerrados: 0,
         status: 'ok',
         detalhes: resultado.detalhes,
       };
@@ -109,26 +114,64 @@ export async function executarSincronizacaoCompleta(): Promise<SyncRunReport> {
       ]);
       fontes.push(summary);
     } catch (err) {
+      const msg = err instanceof Error ? err.message : `Erro ao coletar ${f.nome}`;
       const summary: SyncSourceSummary = {
         fonte: f.nome,
         encontrados: 0,
         inseridos: 0,
         atualizados: 0,
-        encerrados: idx === 0 ? encerrados : 0,
+        encerrados: 0,
         status: 'erro',
-        detalhes: err instanceof Error ? err.message : `Erro ao coletar ${f.nome}`,
+        detalhes: msg,
       };
-      await registrarSyncLog(summary);
+      await Promise.all([
+        registrarSyncLog(summary),
+        registrarIngestionLog({
+          source_platform: f.slug,
+          ingestion_method: 'api_feed',
+          status: 'error',
+          received_count: 0,
+          inserted_count: 0,
+          updated_count: 0,
+          skipped_duplicates: 0,
+          details: msg,
+        }),
+      ]);
       fontes.push(summary);
     }
   }
 
+  // 2. Rotina obrigatória de limpeza automática D+1 (remove torneios com data_inicio < hoje + 1 em America/Sao_Paulo)
+  const encerrados = await limparTorneiosAntigos();
+  if (fontes[0]) {
+    fontes[0].encerrados = encerrados;
+  }
+
+  const totalEncontrados = fontes.reduce((acc, f) => acc + f.encontrados, 0);
+  const totalInseridos = fontes.reduce((acc, f) => acc + f.inseridos, 0);
+  const totalAtualizados = fontes.reduce((acc, f) => acc + f.atualizados, 0);
+
+  // 3 & 4. Atualiza carimbo global de última atualização e registra resumo consolidado em ingestion_logs
+  await registrarIngestionLog({
+    source_platform: 'daily_cron',
+    ingestion_method: 'api_feed',
+    status: 'ok',
+    received_count: totalEncontrados,
+    inserted_count: totalInseridos,
+    updated_count: totalAtualizados,
+    skipped_duplicates: totalDuplicados,
+    details: `Sync matinal D+1 (>= ${minDateD1} BRT): +${totalInseridos} novos, ~${totalAtualizados} atualizados, =${totalDuplicados} duplicatas ignoradas, -${encerrados} expirados removidos.`,
+  });
+
   return {
     executado_em: new Date().toISOString(),
+    fuso_horario: 'America/Sao_Paulo',
+    data_minima_vigente_d1: minDateD1,
     encerrados_automaticamente: encerrados,
     fontes,
-    total_encontrados: fontes.reduce((acc, f) => acc + f.encontrados, 0),
-    total_inseridos: fontes.reduce((acc, f) => acc + f.inseridos, 0),
-    total_atualizados: fontes.reduce((acc, f) => acc + f.atualizados, 0),
+    total_encontrados: totalEncontrados,
+    total_inseridos: totalInseridos,
+    total_atualizados: totalAtualizados,
+    total_duplicados_ignorados: totalDuplicados,
   };
 }

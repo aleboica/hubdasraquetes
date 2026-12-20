@@ -1,7 +1,8 @@
 import {
   classificarEsporte,
   gerarExternalKey,
-  getTodayISO,
+  getMinActiveDateISO,
+  isTorneioVigenteD1,
   normalizarDataISO,
   normalizarTextoComparacao,
   normalizarUF,
@@ -17,7 +18,7 @@ export async function coletarTorneiosTorneioJa(): Promise<{
   itens: TorneioNormalizado[];
   detalhes: string;
 }> {
-  const hoje = getTodayISO();
+  const minDateD1 = getMinActiveDateISO();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
 
@@ -62,7 +63,7 @@ export async function coletarTorneiosTorneioJa(): Promise<{
       const dataInicio = dataMatch ? normalizarDataISO(dataMatch[1]) : null;
       if (!dataInicio) continue;
       const dataFim = (dataMatch?.[2] ? normalizarDataISO(dataMatch[2]) : null) ?? dataInicio;
-      if (dataFim < hoje) continue;
+      if (!isTorneioVigenteD1(dataInicio, dataFim, minDateD1)) continue;
 
       const prazoMatch = bloco.match(/Data Final Inscri[çc][õo]es:\s*(\d{2}\/\d{2}\/\d{4})/i);
       const prazo = prazoMatch ? normalizarDataISO(prazoMatch[1]) : dataInicio;
@@ -89,7 +90,7 @@ export async function coletarTorneiosTorneioJa(): Promise<{
           local_nome: `${cidade} - ${estado}`,
           endereco: null,
           categorias: ['Iniciante', 'D', 'C', 'B', 'A', 'Open'],
-          modalidades: ['Duplas Masculina', 'Duplas Feminina', 'Duplas Mista'],
+          modalidades: ['Dupla Masculina', 'Dupla Feminina', 'Mista'],
           plataforma_origem: 'Torneios Já',
           link_inscricao: link,
           valor_inscricao: null,
@@ -120,7 +121,7 @@ export async function coletarTorneiosTorneioJa(): Promise<{
           const id = evMatch[5];
 
           if (!titulo || titulo.replace(/[.-\s]/g, '').length < 3) continue;
-          if (dataFim < hoje) continue;
+          if (!isTorneioVigenteD1(dataInicio, dataFim, minDateD1)) continue;
 
           const key = gerarExternalKey('torneioja', id);
           if (porChave.has(key)) continue;
@@ -138,7 +139,7 @@ export async function coletarTorneiosTorneioJa(): Promise<{
             local_nome: 'Agenda Oficial TorneioJá',
             endereco: null,
             categorias: ['Iniciante', 'D', 'C', 'B', 'A', 'Open'],
-            modalidades: ['Duplas Masculina', 'Duplas Feminina', 'Duplas Mista'],
+            modalidades: ['Dupla Masculina', 'Dupla Feminina', 'Mista'],
             plataforma_origem: 'Torneios Já',
             link_inscricao: link,
             valor_inscricao: null,
