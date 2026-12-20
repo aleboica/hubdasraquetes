@@ -233,10 +233,11 @@ export async function coletarTorneiosLetzPlayAuto(
   let hubsBloqueados = 0;
   let linksExtraidos = 0;
   const hubsLidos: string[] = [];
+  let amostraListagem = '';
   const candidatos = new Map<string, LinkTorneioLetzPlay>();
 
   const rodadaHubs = await emLotes(hubs, 2, pausaMs, async (hub) => {
-    const { html, status } = await fetchHtml(`https://letzplay.me/${hub}/tourneys`, fetchImpl);
+    const { html, status } = await fetchHtml(`https://embed.letzplay.me/${hub}/tourneys`, fetchImpl);
     if (!html) {
       hubsFalha += 1;
       if (status === 403 || status === 429) hubsBloqueados += 1;
@@ -244,6 +245,7 @@ export async function coletarTorneiosLetzPlayAuto(
     }
     hubsOk += 1;
     hubsLidos.push(hub);
+    if (!amostraListagem) amostraListagem = stripHtml(html).replace(/\s+/g, ' ').slice(0, 240);
     const links = extrairLinksTorneiosHub(html);
     linksExtraidos += links.length;
     for (const link of links) {
@@ -274,7 +276,7 @@ export async function coletarTorneiosLetzPlayAuto(
   let detalhesLidos = 0;
 
   const rodadaDetalhes = await emLotes(listaCandidatos, 2, pausaMs, async (link) => {
-    const { html, status } = await fetchHtml(link.url, fetchImpl);
+    const { html, status } = await fetchHtml(link.url.replace('https://letzplay.me/', 'https://embed.letzplay.me/'), fetchImpl);
     if (!html) {
       detalhesFalha += 1;
       if (status === 403 || status === 429) detalhesBloqueados += 1;
@@ -349,7 +351,7 @@ export async function coletarTorneiosLetzPlayAuto(
     `descartados: ${jaComecados} já começados/prazo vencido, ${fechadosMembros} fechados para membros, ` +
     `${semLocal} sem cidade/UF na página, ${semInscricaoAberta} sem inscrição aberta comprovada, ` +
     `${semEsporte} sem esporte identificável. ` +
-    `hubs lidos: ${hubsLidos.join(', ')}. ` +
+    `hubs lidos: ${hubsLidos.join(', ')}. Amostra da 1a listagem: ${amostraListagem} ` +
     `Rotação diária (${HUBS_CONHECIDOS_LETZPLAY.length} hubs conhecidos), ` +
     `concorrência 2, pausa ${pausaMs}ms, ${Math.round((Date.now() - inicioMs) / 1000)}s de coleta.`;
 
