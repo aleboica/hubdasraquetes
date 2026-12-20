@@ -62,4 +62,35 @@ assert.equal(
   null
 );
 
+// COBRAPA antigo "Brasil - PR": sem localização real, despublica.
+const cobrapa = planejarLimpeza({
+  ...base, cidade: 'Brasil', estado: 'PR', local_nome: 'Arena X',
+  source_platform: 'cobrapa', plataforma_origem: 'COBRAPA',
+  link_inscricao: 'https://www.cobrapa.com.br/agenda-torneios/,1/x',
+  categorias: ['1ª', '2ª', '3ª', '4ª', '5ª', 'Open'],
+});
+assert.ok(cobrapa);
+assert.equal(cobrapa.despublicar, true);
+assert.equal(cobrapa.limparCategorias, true);
+
+// TorneioJá agenda "Santa Catarina/SC": despublica.
+const agenda = planejarLimpeza({
+  ...base, cidade: 'Santa Catarina', estado: 'SC', local_nome: 'Agenda Oficial TorneioJá',
+  source_platform: 'torneio_ja', plataforma_origem: 'Torneios Já',
+  link_inscricao: 'https://torneioja.com.br/torneio/1', descricao: null,
+});
+assert.ok(agenda);
+assert.equal(agenda.despublicar, true);
+
+// Cidade real, prazo real, categorias reais em outra fonte: não toca.
+assert.equal(
+  planejarLimpeza({
+    ...base, cidade: 'Curitiba', estado: 'PR', local_nome: 'Arena Padel',
+    prazo_inscricao: '2027-02-01', categorias: ['2ª'], modalidades: ['Dupla Masculina'],
+    source_platform: 'cobrapa', plataforma_origem: 'COBRAPA',
+    link_inscricao: 'https://www.cobrapa.com.br/agenda-torneios/,2/x', descricao: null,
+  }),
+  null
+);
+
 console.log('limpeza-fontes: ok');

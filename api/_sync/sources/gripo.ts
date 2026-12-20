@@ -4,7 +4,6 @@ import {
   getTodayISO,
   isTorneioVigenteD1,
   normalizarDataISO,
-  normalizarModalidadesPadrao,
   normalizarUFEstrita,
   normalizarUrlSegura,
 } from '../normalizer.js';
@@ -184,7 +183,7 @@ export async function coletarTorneiosGripo(): Promise<{
       local_nome: clube || `${cidadeRaw} - ${uf}`,
       endereco: null,
       categorias,
-      modalidades: normalizarModalidadesPadrao([], esporte),
+      modalidades: [],
       plataforma_origem: 'Gripo',
       source_platform: 'gripo',
       source_url: url,

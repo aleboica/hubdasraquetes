@@ -20,6 +20,8 @@ import {
   normalizarModalidadesPadrao,
   normalizarNomePlataforma,
   normalizarUFEstrita,
+  temDataInicioReal,
+  temLocalizacaoReal,
   normalizarUrlSegura,
   stripHtml,
 } from './normalizer.js';
@@ -51,18 +53,28 @@ export async function upsertTorneios(
   inseridos: number;
   atualizados: number;
   duplicados: number;
+  descartadosSemLocalOuData: number;
 }> {
-  if (itens.length === 0) return { inseridos: 0, atualizados: 0, duplicados: 0 };
+  if (itens.length === 0)
+    return { inseridos: 0, atualizados: 0, duplicados: 0, descartadosSemLocalOuData: 0 };
   const sql = getSql();
 
   let inseridos = 0;
   let atualizados = 0;
   let duplicados = 0;
+  let descartadosSemLocalOuData = 0;
   const minDateD1 = getMinActiveDateISO();
 
   for (const rawItem of itens) {
     // Gatekeeper global D+1 (America/Sao_Paulo): descarta torneios de hoje ou datas passadas para TODAS as 21 fontes
     if (!isTorneioVigenteD1(rawItem.data_inicio, rawItem.data_fim, minDateD1)) {
+      continue;
+    }
+    // Gatekeeper localização/data (regra da usuária): nenhum torneio publica
+    // sem cidade/UF reais e data de início válida. Cidade genérica
+    // ("Brasil", "A confirmar") ou UF inventada não passa; categoria pode faltar.
+    if (!temDataInicioReal(rawItem.data_inicio) || !temLocalizacaoReal(rawItem.cidade, rawItem.estado)) {
+      descartadosSemLocalOuData += 1;
       continue;
     }
 
@@ -72,7 +84,7 @@ export async function upsertTorneios(
         rawItem.plataforma_origem,
         rawItem.link_inscricao
       ),
-      modalidades: options.naoInventarModalidades && (!rawItem.modalidades || rawItem.modalidades.length === 0) ? [] : normalizarModalidadesPadrao(rawItem.modalidades, rawItem.esporte),
+      modalidades: !rawItem.modalidades || rawItem.modalidades.length === 0 ? [] : normalizarModalidadesPadrao(rawItem.modalidades, rawItem.esporte),
     };
     const sourcePlatform =
       options.sourcePlatformOverride ||
@@ -122,7 +134,7 @@ export async function upsertTorneios(
           data_inicio = COALESCE(${t.data_inicio}::date, data_inicio),
           data_fim = COALESCE(${t.data_fim}::date, data_fim),
           prazo_inscricao = COALESCE(${t.prazo_inscricao}::date, prazo_inscricao),
-          cidade = CASE WHEN NULLIF(BTRIM(${t.cidade}), '') IS NOT NULL AND ${t.cidade} <> 'A confirmar' THEN ${t.cidade} ELSE cidade END,
+          cidade = CASE WHEN NULLIF(BTRIM(${t.cidade}), '') IS NOT NULL AND LOWER(BTRIM(${t.cidade})) NOT IN ('a confirmar', 'brasil', 'brazil', 'a definir') THEN ${t.cidade} ELSE cidade END,
           estado = CASE WHEN NULLIF(BTRIM(${t.estado}), '') IS NOT NULL AND ${t.estado} <> 'BR' THEN ${t.estado} ELSE estado END,
           valor_inscricao = COALESCE(${t.valor_inscricao}, valor_inscricao),
           premiacao = COALESCE(${t.premiacao}, premiacao),
@@ -201,9 +213,9 @@ export async function upsertTorneios(
         data_inicio = EXCLUDED.data_inicio,
         data_fim = EXCLUDED.data_fim,
         prazo_inscricao = COALESCE(EXCLUDED.prazo_inscricao, torneios.prazo_inscricao),
-        cidade = CASE WHEN EXCLUDED.cidade <> 'A confirmar' THEN EXCLUDED.cidade ELSE torneios.cidade END,
+        cidade = CASE WHEN LOWER(BTRIM(EXCLUDED.cidade)) NOT IN ('a confirmar', 'brasil', 'brazil', 'a definir') THEN EXCLUDED.cidade ELSE torneios.cidade END,
         estado = CASE WHEN EXCLUDED.estado <> 'BR' THEN EXCLUDED.estado ELSE torneios.estado END,
-        local_nome = CASE WHEN EXCLUDED.cidade <> 'A confirmar' THEN EXCLUDED.local_nome ELSE torneios.local_nome END,
+        local_nome = CASE WHEN LOWER(BTRIM(EXCLUDED.cidade)) NOT IN ('a confirmar', 'brasil', 'brazil', 'a definir') THEN EXCLUDED.local_nome ELSE torneios.local_nome END,
         endereco = COALESCE(EXCLUDED.endereco, torneios.endereco),
         categorias = CASE WHEN COALESCE(array_length(EXCLUDED.categorias, 1), 0) > 0 THEN EXCLUDED.categorias ELSE torneios.categorias END,
         modalidades = CASE WHEN COALESCE(array_length(EXCLUDED.modalidades, 1), 0) > 0 THEN EXCLUDED.modalidades ELSE torneios.modalidades END,
@@ -229,7 +241,7 @@ export async function upsertTorneios(
     else atualizados += 1;
   }
 
-  return { inseridos, atualizados, duplicados };
+  return { inseridos, atualizados, duplicados, descartadosSemLocalOuData };
 }
 
 export async function registrarIngestionLog(entry: {

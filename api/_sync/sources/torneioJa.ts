@@ -4,10 +4,12 @@ import {
   getMinActiveDateISO,
   isTorneioVigenteD1,
   normalizarDataISO,
+  extrairCidadeUfTexto,
   normalizarTextoComparacao,
-  normalizarUF,
+  normalizarUFEstrita,
   normalizarUrlSegura,
   stripHtml,
+  temLocalizacaoReal,
 } from '../normalizer.js';
 import type { TorneioNormalizado } from '../types.js';
 
@@ -52,10 +54,15 @@ export async function coletarTorneiosTorneioJa(): Promise<{
       }
 
       const localMatch = bloco.match(/Local:\s*([^<\n]+)/i);
-      const localRaw = localMatch ? stripHtml(localMatch[1]) : 'Brasil - SC';
+      const localRaw = localMatch ? stripHtml(localMatch[1]) : '';
       const localParts = localRaw.split(/\s*[-/]\s*/);
-      const cidade = (localParts[0] || 'Brasil').trim();
-      const estado = normalizarUF(localParts[1] || 'SC');
+      let cidade = (localParts[0] || '').trim();
+      let estado = normalizarUFEstrita(localParts[1]) ?? '';
+      if (!temLocalizacaoReal(cidade, estado)) {
+        const aprofundada = extrairCidadeUfTexto(`${localRaw} ${titulo}`);
+        if (aprofundada) ({ cidade, estado } = aprofundada);
+      }
+      if (!temLocalizacaoReal(cidade, estado)) continue;
 
       const dataMatch = bloco.match(
         /Data:\s*(\d{2}\/\d{2}\/\d{4})(?:\s*(?:at[ée]|a|-)\s*(\d{2}\/\d{2}\/\d{4}))?/i
@@ -66,7 +73,7 @@ export async function coletarTorneiosTorneioJa(): Promise<{
       if (!isTorneioVigenteD1(dataInicio, dataFim, minDateD1)) continue;
 
       const prazoMatch = bloco.match(/Data Final Inscri[çc][õo]es:\s*(\d{2}\/\d{2}\/\d{4})/i);
-      const prazo = prazoMatch ? normalizarDataISO(prazoMatch[1]) : dataInicio;
+      const prazo = prazoMatch ? normalizarDataISO(prazoMatch[1]) : null;
 
       const imgMatch = bloco.match(/src="(\/imagens\/torneio\/[^"]+)"/i);
       const imagemUrl = imgMatch
@@ -89,8 +96,8 @@ export async function coletarTorneiosTorneioJa(): Promise<{
           estado,
           local_nome: `${cidade} - ${estado}`,
           endereco: null,
-          categorias: ['Iniciante', 'D', 'C', 'B', 'A', 'Open'],
-          modalidades: ['Dupla Masculina', 'Dupla Feminina', 'Mista'],
+          categorias: [],
+          modalidades: [],
           plataforma_origem: 'Torneios Já',
           link_inscricao: link,
           valor_inscricao: null,
@@ -103,6 +110,7 @@ export async function coletarTorneiosTorneioJa(): Promise<{
 
     // 2. Complementa com a Agenda oficial (Save The Date / 2027) em /agenda_torneios
     let extraAgenda = 0;
+    let detalhesAgenda = 0;
     try {
       const resAgenda = await fetch('https://torneioja.com.br/agenda_torneios', {
         headers: { 'User-Agent': USER_AGENT, Accept: 'text/html' },
@@ -126,6 +134,32 @@ export async function coletarTorneiosTorneioJa(): Promise<{
           const key = gerarExternalKey('torneioja', id);
           if (porChave.has(key)) continue;
 
+          // Agenda não traz cidade: busca aprofundada na página do torneio.
+          // Sem cidade/UF reais no detalhe, não entra (antes: "Santa Catarina/SC").
+          let cidadeAgenda = '';
+          let estadoAgenda = '';
+          let prazoAgenda: string | null = null;
+          if (detalhesAgenda >= 20) continue;
+          detalhesAgenda += 1;
+          try {
+            const resDet = await fetch(link, {
+              headers: { 'User-Agent': USER_AGENT, Accept: 'text/html' },
+              signal: AbortSignal.timeout(8000),
+            });
+            if (resDet.ok) {
+              const textoDet = stripHtml(await resDet.text());
+              const locDet = textoDet.match(/Local:\s*([^\n]{2,80})/i);
+              const achada = extrairCidadeUfTexto(locDet?.[1] ?? textoDet);
+              if (achada) ({ cidade: cidadeAgenda, estado: estadoAgenda } = achada);
+              const prazoDet = textoDet.match(
+                /Data Final Inscri[çc][õo]es:\s*(\d{2}\/\d{2}\/\d{4})/i
+              );
+              prazoAgenda = prazoDet ? normalizarDataISO(prazoDet[1]) : null;
+            }
+          } catch {
+            // detalhe indisponível: sem localização real, fica fora
+          }
+          if (!temLocalizacaoReal(cidadeAgenda, estadoAgenda)) continue;
           const esporteDetectado = classificarEsporte(titulo) ?? 'Beach Tennis';
           porChave.set(key, {
             external_key: key,
@@ -133,10 +167,10 @@ export async function coletarTorneiosTorneioJa(): Promise<{
             esporte: esporteDetectado,
             data_inicio: dataInicio,
             data_fim: dataFim,
-            prazo_inscricao: dataInicio,
-            cidade: 'Santa Catarina',
-            estado: 'SC',
-            local_nome: 'Agenda Oficial TorneioJá',
+            prazo_inscricao: prazoAgenda,
+            cidade: cidadeAgenda,
+            estado: estadoAgenda,
+            local_nome: `${cidadeAgenda} - ${estadoAgenda}`,
             endereco: null,
             categorias: ['Iniciante', 'D', 'C', 'B', 'A', 'Open'],
             modalidades: ['Dupla Masculina', 'Dupla Feminina', 'Mista'],

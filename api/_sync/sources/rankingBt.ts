@@ -1,9 +1,11 @@
 import {
   detectarPlataforma,
+  extrairCidadeUfTexto,
   gerarExternalKey,
   getMinActiveDateISO,
   normalizarUrlSegura,
   stripHtml,
+  temLocalizacaoReal,
 } from '../normalizer.js';
 import type { TorneioNormalizado } from '../types.js';
 
@@ -90,11 +92,15 @@ export async function coletarTorneiosRankingBt(): Promise<{
         );
         const descText = descMeta ? stripHtml(descMeta[1]) : '';
         const cidadeMatch = descText.match(/realizado em\s+([A-ZÀ-Úa-zà-ú\s]+?)(?:\s*[-/]\s*([A-Z]{2}))?(?:\.|,|$)/i);
-        const cidade = cidadeMatch ? cidadeMatch[1].trim() : '';
-        const estado = cidadeMatch?.[2]?.toUpperCase() ?? '';
-        // Descoberta indireta só publica o que a página de terceiro afirma:
-        // sem cidade/UF explícitos, o torneio não entra por chute.
-        if (!cidade || !estado) return null;
+        let cidade = cidadeMatch ? cidadeMatch[1].trim() : '';
+        let estado = cidadeMatch?.[2]?.toUpperCase() ?? '';
+        // Busca aprofundada: meta description, depois texto inteiro da página.
+        // Sem cidade/UF explícitos em lugar confiável, não entra por chute.
+        if (!temLocalizacaoReal(cidade, estado)) {
+          const aprofundada = extrairCidadeUfTexto(`${descText} ${stripHtml(html)}`);
+          if (aprofundada) ({ cidade, estado } = aprofundada);
+        }
+        if (!temLocalizacaoReal(cidade, estado)) return null;
 
         // Procura data final "DD de <mês> de YYYY – DD de <mês> de YYYY"
         const txt = stripHtml(html);

@@ -79,3 +79,17 @@ assert.equal(real.cidade, 'São Paulo');
 assert.equal(real.estado, 'SP');
 assert.equal(real.local_nome, 'Competition (Unidade Paulista)');
 assert.equal(real.endereco, 'R. Cincinato Braga, 520, São Paulo, SP, Brasil');
+
+// Localização/data vitais: helpers centrais.
+import { extrairCidadeUfTexto, temDataInicioReal, temLocalizacaoReal } from '../api/_sync/normalizer.js';
+assert.equal(temLocalizacaoReal('Brasil', 'PR'), false);
+assert.equal(temLocalizacaoReal('Santa Catarina', 'SC'), false);
+assert.equal(temLocalizacaoReal('A confirmar', 'SP'), false);
+assert.equal(temLocalizacaoReal('Santos', 'SP'), true);
+assert.equal(temLocalizacaoReal('São Paulo', 'SP'), true);
+assert.equal(temLocalizacaoReal('Santos', 'BR'), false);
+assert.equal(temDataInicioReal('2027-02-10'), true);
+assert.equal(temDataInicioReal('2027-02-30'), false);
+assert.deepEqual(extrairCidadeUfTexto('Arena Praia, Santos - SP'), { cidade: 'Santos', estado: 'SP' });
+assert.equal(extrairCidadeUfTexto('Arena Praia'), null);
+console.log('localizacao-data: ok');

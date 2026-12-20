@@ -1,10 +1,11 @@
 import { timingSafeEqual } from 'node:crypto';
 import { getSql } from './_sync/db.js';
-import { planejarLimpeza, type RegistroLimpeza } from './_sync/limpezaFontes.js';
+import { auditarPublicados, planejarLimpeza, type RegistroLimpeza } from './_sync/limpezaFontes.js';
 
 // Rota administrativa de limpeza dos registros com dado inventado gravados
-// pelos coletores Ticket Sports, Pró Torneios, CBBT/SPBT e RankedIn antes da
-// correção 1eb8f57. Não toca em nenhuma outra fonte.
+// pelos coletores antes da correção de localização/data de 20/12/2026.
+// Vale para todas as fontes exceto LetzPlay (frente separada, não tocar);
+// a auditoria conta também o LetzPlay, sem alterar nada dele.
 //
 // Uso (token administrativo, o mesmo do painel /sincronizar):
 //   POST /api/limpeza-fontes            -> auditoria (dry-run), não grava nada
@@ -54,18 +55,17 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const sql = getSql();
     const rows = (await sql`
-      SELECT id, titulo, data_inicio, prazo_inscricao, cidade, estado, local_nome,
+      SELECT id, titulo, data_inicio::text AS data_inicio,
+             prazo_inscricao::text AS prazo_inscricao, cidade, estado, local_nome,
              categorias, modalidades, descricao, plataforma_origem, source_platform,
              status, link_inscricao
       FROM torneios
-      WHERE source_platform IN ('ticket_sports', 'pro_torneios', 'cbbt_spbt', 'rankedin')
-         OR plataforma_origem IN ('Ticket Sports', 'Pró Torneios', 'CBBT / SPBT Tour', 'RankedIn')
-         OR link_inscricao ILIKE '%ticketsports.com.br%'
-         OR link_inscricao ILIKE '%protorneios.com.br%'
-         OR link_inscricao ILIKE '%cbbtennis.com.br%'
-         OR link_inscricao ILIKE '%rankedin.com%'
+      WHERE data_inicio >= ((now() AT TIME ZONE 'America/Sao_Paulo')::date + 1)
       ORDER BY data_inicio ASC
     `) as unknown as RegistroLimpeza[];
+
+    const publicadosVigentes = rows.filter((r) => r.status === 'publicado');
+    const auditoriaAntes = auditarPublicados(publicadosVigentes);
 
     const planos = rows
       .map((r) => planejarLimpeza(r))
@@ -93,7 +93,15 @@ export async function POST(request: Request): Promise<Response> {
       {
         ok: true,
         dryRun: !apply,
-        registrosDasFontes: rows.length,
+        registrosFuturos: rows.length,
+        auditoriaAntes,
+        auditoriaDepois: apply
+          ? auditarPublicados(
+              publicadosVigentes.filter(
+                (r) => !planos.some((p) => p.id === r.id && p.despublicar)
+              )
+            )
+          : null,
         afetados: planos.length,
         aplicados,
         despublicar: planos.filter((p) => p.despublicar).length,

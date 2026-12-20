@@ -3,9 +3,11 @@ import {
   getMinActiveDateISO,
   getTodayISO,
   isTorneioVigenteD1,
+  extrairCidadeUfTexto,
   normalizarTextoComparacao,
-  normalizarUF,
+  normalizarUFEstrita,
   stripHtml,
+  temLocalizacaoReal,
 } from '../normalizer.js';
 import type { EsporteSync, TorneioNormalizado } from '../types.js';
 
@@ -130,8 +132,16 @@ function parseRowsTI(
 
     const cidadeUfTexto = stripHtml(tds[1]);
     const localParts = cidadeUfTexto.split(/\s*-\s*/);
-    const cidade = (localParts[0] || 'Brasil').trim();
-    const estado = normalizarUF(localParts[1] || organizador.match(/\(([A-Z]{2})\)/)?.[1] || 'SP');
+    let cidade = (localParts[0] || '').trim();
+    let estado =
+      normalizarUFEstrita(localParts[1]) ??
+      normalizarUFEstrita(organizador.match(/\(([A-Z]{2})\)/)?.[1]) ??
+      '';
+    if (!temLocalizacaoReal(cidade, estado)) {
+      const aprofundada = extrairCidadeUfTexto(`${cidadeUfTexto} ${titulo} ${organizador}`);
+      if (aprofundada) ({ cidade, estado } = aprofundada);
+    }
+    if (!temLocalizacaoReal(cidade, estado)) continue;
 
     const inscricaoTexto = stripHtml(tds[3]);
     const datasTexto = stripHtml(tds[4]);
@@ -154,15 +164,13 @@ function parseRowsTI(
       esporte: isBeach ? 'Beach Tennis' : 'Tênis',
       data_inicio: datasTorneio.inicio,
       data_fim: datasTorneio.fim,
-      prazo_inscricao: datasInscricao?.fim ?? datasTorneio.inicio,
+      prazo_inscricao: datasInscricao?.fim ?? null,
       cidade,
       estado,
       local_nome: `${organizador} · ${cidade}`,
       endereco: null,
-      categorias: cat.categoriasPadrao,
-      modalidades: isBeach
-        ? ['Dupla Masculina', 'Dupla Feminina', 'Mista']
-        : ['Simples', 'Dupla Masculina', 'Dupla Feminina'],
+      categorias: [],
+      modalidades: [],
       plataforma_origem: 'Tênis Integrado',
       link_inscricao: linkOficial,
       valor_inscricao: null,

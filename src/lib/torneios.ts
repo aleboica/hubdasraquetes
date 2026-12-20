@@ -45,12 +45,44 @@ export function getMinActiveDateSaoPauloISO(todayIso = getTodaySaoPauloISO()): s
  * Para flexibilizar no futuro para torneios de múltiplos dias já iniciados, basta trocar `torneio.data_inicio`
  * por `(torneio.data_fim || torneio.data_inicio)` na comparação com `minDateIso`.
  */
+const UFS_VALIDAS = new Set([
+  'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS',
+  'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC',
+  'SP', 'SE', 'TO',
+]);
+const CIDADES_GENERICAS = new Set([
+  'brasil', 'brazil', 'a confirmar', 'a definir', 'local a definir',
+  'online', 'virtual', 'santa catarina',
+]);
+
+/** Localização real: cidade de verdade + UF válida. Genérico não exibe. */
+export function temLocalizacaoReal(
+  torneio: Partial<Pick<Torneio, 'cidade' | 'estado'>>
+): boolean {
+  const cidade = (torneio.cidade ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+  if (!cidade || cidade.length < 2 || CIDADES_GENERICAS.has(cidade)) return false;
+  return UFS_VALIDAS.has((torneio.estado ?? '').trim().toUpperCase());
+}
+
 export function isTorneioVigenteD1(
-  torneio: Pick<Torneio, 'data_inicio' | 'data_fim' | 'prazo_inscricao'>,
+  torneio: Pick<Torneio, 'data_inicio' | 'data_fim' | 'prazo_inscricao'> &
+    Partial<Pick<Torneio, 'cidade' | 'estado'>>,
   minDateIso = getMinActiveDateSaoPauloISO(),
   todayIso = getTodaySaoPauloISO()
 ): boolean {
   if (!torneio.data_inicio) return false;
+  // Localização e data vitais: sem cidade/UF reais não aparece em lista,
+  // calendário, contadores nem vitrine (categoria pode faltar).
+  if (
+    (torneio.cidade !== undefined || torneio.estado !== undefined) &&
+    !temLocalizacaoReal(torneio)
+  ) {
+    return false;
+  }
   if (torneio.data_inicio.slice(0, 10) < minDateIso) return false;
   if (torneio.prazo_inscricao && torneio.prazo_inscricao.slice(0, 10) < todayIso) return false;
   return true;

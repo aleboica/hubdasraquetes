@@ -1,6 +1,7 @@
 import {
   classificarEsporte,
   extrairCategorias,
+  extrairCidadeUfTexto,
   extrairModalidades,
   extrairValorInscricao,
   gerarExternalKey,
@@ -8,10 +9,11 @@ import {
   isTorneioVigenteD1,
   normalizarDataISO,
   normalizarTextoComparacao,
-  normalizarUF,
+  normalizarUFEstrita,
   normalizarUrlSegura,
   pareceTorneioEsportivo,
   stripHtml,
+  temLocalizacaoReal,
 } from '../normalizer.js';
 import type { TorneioNormalizado } from '../types.js';
 
@@ -170,8 +172,17 @@ export function parseSymplaEventHtml(html: string, fallbackUrl: string): Torneio
     return null;
   }
 
-  const cidade = addr?.city?.trim() || 'São Paulo';
-  const estado = normalizarUF(addr?.state || 'SP');
+  // Busca aprofundada: endereço estruturado, depois texto do endereço/nome
+  // do local/descrição. Sem cidade/UF reais, não entra (antes: São Paulo/SP).
+  let cidade = addr?.city?.trim() || '';
+  let estado = normalizarUFEstrita(addr?.state) ?? '';
+  if (!temLocalizacaoReal(cidade, estado)) {
+    const aprofundada = extrairCidadeUfTexto(
+      [addr?.address, addr?.name, descricaoLimpa].filter(Boolean).join(' · ')
+    );
+    if (aprofundada) ({ cidade, estado } = aprofundada);
+  }
+  if (!temLocalizacaoReal(cidade, estado)) return null;
   const localNome = addr?.name?.trim() || `${cidade} - ${estado}`;
   const endereco = addr?.address?.replace(/,\s*$/, '').trim() || null;
   const linkSeguro = normalizarUrlSegura(ev.newUrl || fallbackUrl);
@@ -187,13 +198,13 @@ export function parseSymplaEventHtml(html: string, fallbackUrl: string): Torneio
     esporte,
     data_inicio: dataInicio,
     data_fim: dataFim,
-    prazo_inscricao: dataInicio,
+    prazo_inscricao: null,
     cidade,
     estado,
     local_nome: localNome,
     endereco,
-    categorias: extrairCategorias(`${ev.name} ${descricaoLimpa}`),
-    modalidades: extrairModalidades(`${ev.name} ${descricaoLimpa}`),
+    categorias: extrairCategorias(`${ev.name} ${descricaoLimpa}`, { semPadrao: true }),
+    modalidades: extrairModalidades(`${ev.name} ${descricaoLimpa}`, esporte, { semPadrao: true }),
     plataforma_origem: 'Sympla',
     link_inscricao: linkSeguro,
     valor_inscricao: extrairValorInscricao(descricaoLimpa),

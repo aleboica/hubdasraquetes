@@ -1,8 +1,10 @@
 import {
   gerarExternalKey,
   getMinActiveDateISO,
+  extrairCidadeUfTexto,
   isTorneioVigenteD1,
   normalizarTextoComparacao,
+  temLocalizacaoReal,
 } from '../normalizer.js';
 import type { TorneioNormalizado } from '../types.js';
 
@@ -102,13 +104,14 @@ function parseItfDates(raw: string): { inicio: string; fim: string } | null {
   };
 }
 
-function inferirUfCidadeBrasil(cidade: string): string {
+function inferirUfCidadeBrasil(cidade: string): string | null {
   const norm = normalizarTextoComparacao(cidade).trim();
   if (CIDADE_UF_ITF[norm]) return CIDADE_UF_ITF[norm];
   for (const [k, uf] of Object.entries(CIDADE_UF_ITF)) {
     if (norm.includes(k)) return uf;
   }
-  return 'SP';
+  // Cidade fora do mapa conhecido: UF não é chutada (antes: SP padrão).
+  return null;
 }
 
 export async function coletarTorneiosItfBeachTennis(): Promise<{
@@ -166,8 +169,13 @@ export async function coletarTorneiosItfBeachTennis(): Promise<{
       const datas = parseItfDates(ev.dates);
       if (!datas || !isTorneioVigenteD1(datas.inicio, datas.fim, minDateD1)) continue;
 
-      const cidade = (ev.location || 'Brasil').trim();
-      const estado = inferirUfCidadeBrasil(cidade);
+      let cidade = (ev.location || '').trim();
+      let estado = inferirUfCidadeBrasil(cidade) ?? '';
+      if (!temLocalizacaoReal(cidade, estado)) {
+        const aprofundada = extrairCidadeUfTexto(`${ev.location ?? ''} ${ev.tournamentName ?? ''}`);
+        if (aprofundada) ({ cidade, estado } = aprofundada);
+      }
+      if (!temLocalizacaoReal(cidade, estado)) continue;
       const categoria = (ev.category || 'ITF BT').trim();
       const premiacao =
         ev.prizeMoney && ev.prizeMoney !== '$0'
@@ -184,13 +192,13 @@ export async function coletarTorneiosItfBeachTennis(): Promise<{
         esporte: 'Beach Tennis',
         data_inicio: datas.inicio,
         data_fim: datas.fim,
-        prazo_inscricao: datas.inicio,
+        prazo_inscricao: null,
         cidade,
         estado,
         local_nome: `ITF Beach Tennis Tour · ${cidade}`,
         endereco: null,
-        categorias: [categoria, 'Pro', 'Open'],
-        modalidades: ['Dupla Masculina', 'Dupla Feminina'],
+        categorias: ev.category ? [categoria] : [],
+        modalidades: [],
         plataforma_origem: 'ITF / CBT',
         link_inscricao: link,
         valor_inscricao: null,

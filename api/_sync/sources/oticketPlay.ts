@@ -3,9 +3,11 @@ import {
   gerarExternalKey,
   getMinActiveDateISO,
   isTorneioVigenteD1,
+  extrairCidadeUfTexto,
   normalizarDataISO,
-  normalizarUF,
+  normalizarUFEstrita,
   normalizarUrlSegura,
+  temLocalizacaoReal,
 } from '../normalizer.js';
 import type { TorneioNormalizado } from '../types.js';
 
@@ -71,6 +73,17 @@ export async function coletarTorneiosOTicketPlay(): Promise<{
     const dataFim = normalizarDataISO(ev.end_date) ?? dataInicio;
     if (!isTorneioVigenteD1(dataInicio, dataFim, minDateD1)) continue;
 
+    // Localização vital: cidade/UF da API ou do texto do local; sem isso, fora.
+    let cidade = (ev.city || '').trim();
+    let estado = normalizarUFEstrita(ev.state) ?? '';
+    if (!temLocalizacaoReal(cidade, estado)) {
+      const aprofundada = extrairCidadeUfTexto(
+        [ev.place, ev.name, ev.producer_fantasy_name].filter(Boolean).join(' · ')
+      );
+      if (aprofundada) ({ cidade, estado } = aprofundada);
+    }
+    if (!temLocalizacaoReal(cidade, estado)) continue;
+
     const link = ev.custom_url
       ? `https://oticketplay.com.br/event/${ev.custom_url}`
       : `https://oticketplay.com.br/events`;
@@ -86,18 +99,18 @@ export async function coletarTorneiosOTicketPlay(): Promise<{
         esporte,
         data_inicio: dataInicio,
         data_fim: dataFim,
-        prazo_inscricao: normalizarDataISO(ev.registration_end_max) ?? dataInicio,
-        cidade: (ev.city || 'Brasil').trim(),
-        estado: normalizarUF(ev.state || 'SP'),
-        local_nome: (ev.place || ev.producer_fantasy_name || `${ev.city || 'Brasil'}`).trim(),
+        prazo_inscricao: normalizarDataISO(ev.registration_end_max),
+        cidade,
+        estado,
+        local_nome: (ev.place || ev.producer_fantasy_name || `${cidade} - ${estado}`).trim(),
         endereco: null,
-        categorias: ['Iniciante', 'D', 'C', 'B', 'A', 'Open'],
-        modalidades: ['Dupla Masculina', 'Dupla Feminina', 'Mista'],
+        categorias: [],
+        modalidades: [],
         plataforma_origem: 'OTicket Play',
         link_inscricao: link,
         valor_inscricao: null,
         premiacao: ev.producer_fantasy_name ? `Produção ${ev.producer_fantasy_name}` : null,
-        descricao: `Etapa pública publicada no OTicket Play (${ev.city || 'Brasil'} - ${normalizarUF(ev.state || 'SP')}).`,
+        descricao: `Etapa pública publicada no OTicket Play (${cidade} - ${estado}).`,
         imagem_url: imagem,
       });
     }

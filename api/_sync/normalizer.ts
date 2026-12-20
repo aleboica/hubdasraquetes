@@ -404,6 +404,67 @@ export function normalizarUF(raw: string | null | undefined): string {
   return normalizarUFEstrita(raw) ?? 'SP';
 }
 
+// Regra da usuária (20/12/2026): localização e data são vitais e
+// obrigatórias em todo torneio; categoria pode faltar. Cidade genérica
+// ("Brasil", "A confirmar", nome do estado) ou UF inválida/ausente NÃO é
+// localização real: o torneio não publica até a fonte informar de verdade.
+const CIDADES_GENERICAS = new Set([
+  'brasil', 'brazil', 'a confirmar', 'a definir', 'local a definir',
+  'online', 'virtual', 'santa catarina', 'sao paulo estado',
+]);
+
+export function temLocalizacaoReal(
+  cidade: string | null | undefined,
+  estado: string | null | undefined
+): boolean {
+  const c = normalizarTextoComparacao(cidade ?? '').trim();
+  if (!c || c.length < 2 || CIDADES_GENERICAS.has(c)) return false;
+  // Nome de estado sozinho como "cidade" também não é localização real,
+  // exceto capitais homônimas tratadas abaixo.
+  if (c === 'santa catarina' || c === 'parana' || c === 'bahia' || c === 'ceara' ||
+      c === 'pernambuco' || c === 'goias' || c === 'maranhao' || c === 'paraiba' ||
+      c === 'piaui' || c === 'sergipe' || c === 'alagoas' || c === 'rondonia' ||
+      c === 'roraima' || c === 'amapa' || c === 'tocantins' || c === 'acre' ||
+      c === 'amazonas' || c === 'mato grosso' || c === 'mato grosso do sul' ||
+      c === 'minas gerais' || c === 'espirito santo' || c === 'rio grande do sul' ||
+      c === 'rio grande do norte' || c === 'distrito federal') return false;
+  return normalizarUFEstrita(estado) !== null;
+}
+
+export function temDataInicioReal(dataInicio: string | null | undefined): boolean {
+  const iso = normalizarDataISO(dataInicio ?? '');
+  if (!iso) return false;
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+/**
+ * Busca aprofundada de cidade/UF num texto confiável da fonte (endereço,
+ * descrição, página de detalhe): só aceita padrão explícito
+ * "Cidade - UF", "Cidade/UF" ou "Cidade, UF" (com ou sem ", Brasil").
+ * Nunca inventa: sem padrão explícito, retorna null.
+ */
+export function extrairCidadeUfTexto(
+  texto: string | null | undefined
+): { cidade: string; estado: string } | null {
+  if (!texto) return null;
+  const limpo = stripHtml(texto).replace(/\s+/g, ' ').trim();
+  const padroes = [
+    /,\s*([A-ZÀ-Ú][\wÀ-ÿ' .-]{1,50}?),\s*([A-Z]{2})\s*(?:,\s*(?:Brasil|Brazil)\b|\b)/,
+    /\b([A-ZÀ-Ú][\wÀ-ÿ' .-]{1,50}?)\s*[-/]\s*(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)\b/,
+    /\b([A-ZÀ-Ú][\wÀ-ÿ' .-]{1,50}?),\s*(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)\b/,
+  ];
+  for (const re of padroes) {
+    const m = limpo.match(re);
+    if (!m) continue;
+    const cidade = m[1].trim().replace(/^(?:em|no|na|de)\s+/i, '').trim();
+    const estado = normalizarUFEstrita(m[2]);
+    if (estado && temLocalizacaoReal(cidade, estado)) return { cidade, estado };
+  }
+  return null;
+}
+
 export function normalizarDataISO(raw: string | null | undefined): string | null {
   if (!raw) return null;
   const s = raw.trim();
@@ -721,14 +782,23 @@ export function normalizarLinhaCsvDetalhada(
   }
 
   const cidadeInformada = (raw.cidade || '').trim();
-  if (opcoes.exigirCidade && !cidadeInformada) {
-    return { ok: false, motivo: 'cidade obrigatória ausente' };
-  }
-  const cidade = cidadeInformada || 'São Paulo';
-
   const estadoStr = (raw.estado || raw.uf || '').trim();
   const estadoNormalizado = normalizarUFEstrita(estadoStr);
-  const estado = estadoNormalizado ?? 'SP';
+  // Localização vital: sem cidade/UF reais a linha não entra (nada de
+  // São Paulo/SP padrão). Busca aprofundada: tenta endereço/local/descrição.
+  const aprofundada =
+    !temLocalizacaoReal(cidadeInformada, estadoNormalizado)
+      ? extrairCidadeUfTexto(
+          [raw.endereco, raw.local_nome, raw.local, raw.arena, raw.descricao]
+            .filter(Boolean)
+            .join(' · ')
+        )
+      : null;
+  const cidade = aprofundada?.cidade ?? cidadeInformada;
+  const estado = aprofundada?.estado ?? estadoNormalizado ?? '';
+  if (!temLocalizacaoReal(cidade, estado)) {
+    return { ok: false, motivo: 'cidade/UF reais ausentes (localização obrigatória)' };
+  }
 
   const dataFimInformada = normalizarDataISO(raw.data_fim || raw.fim);
   const dataFim = dataFimInformada ?? (opcoes.chavePorUrl ? null : dataInicio);
@@ -770,7 +840,7 @@ export function normalizarLinhaCsvDetalhada(
         .split(/[|;,]/)
         .map((s) => s.trim())
         .filter(Boolean)
-    : extrairCategorias(`${titulo} ${raw.descricao || ''}`);
+    : extrairCategorias(`${titulo} ${raw.descricao || ''}`, { semPadrao: true });
 
   const modalidadesInformadas = Boolean((raw.modalidades || '').trim());
   const modalidades = modalidadesInformadas
@@ -778,7 +848,7 @@ export function normalizarLinhaCsvDetalhada(
         .split(/[|;,]/)
         .map((s) => s.trim())
         .filter(Boolean)
-    : extrairModalidades(`${titulo} ${raw.descricao || ''}`, esporte);
+    : extrairModalidades(`${titulo} ${raw.descricao || ''}`, esporte, { semPadrao: true });
 
   const externalKey = opcoes.chavePorUrl
     ? gerarChaveExternaUrl(fonte, linkSeguro)
@@ -807,7 +877,7 @@ export function normalizarLinhaCsvDetalhada(
       imagem_url: normalizarUrlSegura(raw.imagem_url || raw.imagem),
       status: statusNormalizado,
       campos_explicitos: {
-        estado: Boolean(estadoNormalizado),
+        estado: Boolean(estado),
         local_nome: Boolean(localInformado),
         categorias: categoriasInformadas,
         modalidades: modalidadesInformadas,

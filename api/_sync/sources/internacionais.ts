@@ -1,4 +1,4 @@
-import { gerarExternalKey, getTodayISO, normalizarTextoComparacao, stripHtml } from '../normalizer.js';
+import { extrairCidadeUfTexto, gerarExternalKey, getTodayISO, normalizarTextoComparacao, stripHtml, temLocalizacaoReal } from '../normalizer.js';
 import type { TorneioNormalizado } from '../types.js';
 
 const UA = 'Mozilla/5.0 (compatible; HubDasRaquetesBot/1.0; +https://hubdasraquetes.vercel.app)';
@@ -26,7 +26,7 @@ export function parseDatasEn(raw: string): { inicio: string; fim: string } | nul
 const CIDADE_UF: Record<string,string> = { 'sao paulo':'SP',campinas:'SP',santos:'SP','rio de janeiro':'RJ',niteroi:'RJ',
   'porto alegre':'RS',florianopolis:'SC',curitiba:'PR','belo horizonte':'MG',salvador:'BA',recife:'PE',fortaleza:'CE',
   brasilia:'DF',goiania:'GO',manaus:'AM',belem:'PA','praia grande':'SP',joinville:'SC','balneario camboriu':'SC' };
-const ufDe = (cidade: string) => CIDADE_UF[normalizarTextoComparacao(cidade).trim()] || 'BR';
+const ufDe = (cidade: string): string | null => CIDADE_UF[normalizarTextoComparacao(cidade).trim()] || null;
 
 /** ITF World Tennis Tour (M/F): mesma API pública do calendário ITF já usada no Beach Tennis (circuitos MT/WT), só etapas no Brasil ainda por começar. */
 export async function coletarTorneiosItfWorldTennis(): Promise<{ itens: TorneioNormalizado[]; detalhes: string; permitirZero?: boolean }> {
@@ -41,11 +41,17 @@ export async function coletarTorneiosItfWorldTennis(): Promise<{ itens: TorneioN
       const brasil = ev.hostNationCode === 'BRA' || normalizarTextoComparacao(ev.hostNation || '') === 'brazil';
       if (!brasil || !ev.tournamentName || !ev.dates) continue;
       const d = parseDatasEn(ev.dates); if (!d || d.inicio <= hoje) continue;
-      const cidade = (ev.location || 'Brasil').trim();
+      let cidade = (ev.location || '').trim();
+      let estado = ufDe(cidade) ?? '';
+      if (!temLocalizacaoReal(cidade, estado)) {
+        const aprofundada = extrairCidadeUfTexto(`${ev.location ?? ''} ${ev.tournamentName ?? ''}`);
+        if (aprofundada) ({ cidade, estado } = aprofundada);
+      }
+      if (!temLocalizacaoReal(cidade, estado)) continue;
       itens.push({ external_key: gerarExternalKey('itf-wtt', ev.tournamentKey || `${ev.tournamentName}-${d.inicio}`),
         titulo: `${ev.tournamentName} (ITF World Tennis Tour)`, esporte: 'Tênis', data_inicio: d.inicio, data_fim: d.fim,
-        prazo_inscricao: d.inicio, cidade, estado: ufDe(cidade), local_nome: `ITF World Tennis Tour · ${cidade}`, endereco: null,
-        categorias: [ev.category || 'ITF', 'Pro'], modalidades: ['Simples', 'Duplas'], plataforma_origem: 'ITF',
+        prazo_inscricao: null, cidade, estado, local_nome: `ITF World Tennis Tour · ${cidade}`, endereco: null,
+        categorias: ev.category ? [ev.category] : [], modalidades: [], plataforma_origem: 'ITF',
         link_inscricao: ev.tournamentLink ? `https://www.itftennis.com${ev.tournamentLink}` : 'https://www.itftennis.com/en/tournament-calendar/mens-world-tennis-tour-calendar/',
         valor_inscricao: null, premiacao: ev.prizeMoney && ev.prizeMoney !== '$0' ? `Premiação ITF ${ev.prizeMoney}` : null,
         descricao: `Etapa oficial ITF World Tennis Tour no Brasil (${cidade}). Inscrição via sistema ITF/IPIN.`, imagem_url: null });
@@ -63,10 +69,12 @@ export function extrairFipBrasil(html: string, hojeISO: string): TorneioNormaliz
   const re = /([A-Z][\wÀ-ÿ' .-]{2,60}?)\s*[-–—]\s*(Brazil|Brasil)\b[^]{0,120}?(\d{1,2}\s+[A-Za-z]{3,9}(?:\s+\d{4})?\s*(?:to|-)\s*\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})/g;
   for (const m of texto.matchAll(re)) {
     const d = parseDatasEn(m[3]); if (!d || d.inicio <= hojeISO) continue;
-    const cidade = m[1].trim().split(/\s{2,}/).pop() || 'Brasil';
+    const cidade = (m[1].trim().split(/\s{2,}/).pop() || '').trim();
+    const estado = ufDe(cidade) ?? extrairCidadeUfTexto(m[0])?.estado ?? '';
+    if (!temLocalizacaoReal(cidade, estado)) continue;
     itens.push({ external_key: gerarExternalKey('fip', `${cidade}-${d.inicio}`), titulo: `FIP Padel — ${cidade} (Brasil)`,
-      esporte: 'Padel', data_inicio: d.inicio, data_fim: d.fim, prazo_inscricao: d.inicio, cidade, estado: ufDe(cidade),
-      local_nome: `Circuito FIP · ${cidade}`, endereco: null, categorias: ['Pro', 'FIP'], modalidades: ['Duplas Masculina', 'Duplas Feminina'],
+      esporte: 'Padel', data_inicio: d.inicio, data_fim: d.fim, prazo_inscricao: null, cidade, estado,
+      local_nome: `Circuito FIP · ${cidade}`, endereco: null, categorias: [], modalidades: [],
       plataforma_origem: 'FIP', link_inscricao: 'https://www.padelfip.com/calendar-premier-padel/',
       valor_inscricao: null, premiacao: null, descricao: 'Etapa oficial do circuito FIP no Brasil. Inscrição por ranking/licença FIP.', imagem_url: null });
   }
@@ -101,10 +109,12 @@ export function extrairTournifyBrasil(html: string, hojeISO: string): TorneioNor
       : norm.includes('pickleball') ? 'Pickleball' : norm.includes('tennis') || norm.includes('tenis') ? 'Tênis' : null;
     if (!esporte) continue;
     const d = parseDatasEn(texto); if (!d || d.inicio <= hojeISO) continue;
-    const cidade = (texto.match(/([A-Z][\wÀ-ÿ' .-]+),\s*BR\b/)?.[1] || 'Brasil').trim();
+    const cidade = (texto.match(/([A-Z][\wÀ-ÿ' .-]+),\s*BR\b/)?.[1] || '').trim();
+    const estado = ufDe(cidade) ?? extrairCidadeUfTexto(texto)?.estado ?? '';
+    if (!temLocalizacaoReal(cidade, estado)) continue;
     const link = m[1].startsWith('http') ? m[1] : `https://tournifyapp.com${m[1].startsWith('/') ? '' : '/'}${m[1]}`;
     itens.push({ external_key: gerarExternalKey('tournify', link), titulo: texto.slice(0, 120), esporte,
-      data_inicio: d.inicio, data_fim: d.fim, prazo_inscricao: d.inicio, cidade, estado: ufDe(cidade),
+      data_inicio: d.inicio, data_fim: d.fim, prazo_inscricao: null, cidade, estado,
       local_nome: cidade, endereco: null, categorias: [], modalidades: [], plataforma_origem: 'Tournify',
       link_inscricao: link, valor_inscricao: null, premiacao: null,
       descricao: 'Evento público com inscrições abertas no Tournify.', imagem_url: null });

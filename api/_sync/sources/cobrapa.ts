@@ -3,9 +3,10 @@ import {
   getMinActiveDateISO,
   getTodayISO,
   isTorneioVigenteD1,
+  extrairCidadeUfTexto,
   normalizarTextoComparacao,
-  normalizarUF,
   stripHtml,
+  temLocalizacaoReal,
 } from '../normalizer.js';
 import type { TorneioNormalizado } from '../types.js';
 
@@ -42,7 +43,7 @@ const MESES_ABREV: Record<string, string> = {
   DEZ: '12',
 };
 
-function inferirCidadeUfPadel(titulo: string, local: string): { cidade: string; estado: string } {
+function inferirCidadeUfPadel(titulo: string, local: string): { cidade: string; estado: string } | null {
   const texto = `${titulo} ${local}`;
 
   // Padrão explícito: "Cidade - UF" ou "Cidade/UF"
@@ -68,7 +69,9 @@ function inferirCidadeUfPadel(titulo: string, local: string): { cidade: string; 
   if (norm.includes('sao paulo')) return { cidade: 'São Paulo', estado: 'SP' };
   if (norm.includes('sul-mato-grossense')) return { cidade: 'Campo Grande', estado: 'MS' };
 
-  return { cidade: 'Brasil', estado: normalizarUF('PR') };
+  // Busca aprofundada no texto do card; sem evidência, não entra
+  // (antes entrava como "Brasil - PR", cidade inventada).
+  return extrairCidadeUfTexto(texto);
 }
 
 function parseCardsCobrapa(
@@ -116,7 +119,9 @@ function parseCardsCobrapa(
     const dataFim = `${anoFim}-${mesFim}-${diaFim}`;
     if (!isTorneioVigenteD1(dataInicio, dataFim, hoje)) continue;
 
-    const { cidade, estado } = inferirCidadeUfPadel(titulo, localNome);
+    const local = inferirCidadeUfPadel(titulo, `${localNome} ${descricao}`);
+    if (!local || !temLocalizacaoReal(local.cidade, local.estado)) continue;
+    const { cidade, estado } = local;
 
     itens.push({
       external_key: gerarExternalKey('cobrapa', id),
@@ -124,13 +129,13 @@ function parseCardsCobrapa(
       esporte: 'Padel',
       data_inicio: dataInicio,
       data_fim: dataFim,
-      prazo_inscricao: dataInicio,
+      prazo_inscricao: null,
       cidade,
       estado,
       local_nome: localNome || `${cidade} - ${estado}`,
       endereco: null,
-      categorias: ['1ª', '2ª', '3ª', '4ª', '5ª', 'Open'],
-      modalidades: ['Dupla Masculina', 'Dupla Feminina', 'Mista'],
+      categorias: [],
+      modalidades: [],
       plataforma_origem: 'COBRAPA',
       link_inscricao: link,
       valor_inscricao: null,

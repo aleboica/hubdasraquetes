@@ -3,9 +3,11 @@ import {
   getMinActiveDateISO,
   getTodayISO,
   isTorneioVigenteD1,
+  extrairCidadeUfTexto,
   normalizarTextoComparacao,
-  normalizarUF,
+  normalizarUFEstrita,
   stripHtml,
+  temLocalizacaoReal,
 } from '../normalizer.js';
 import type { TorneioNormalizado } from '../types.js';
 
@@ -118,9 +120,18 @@ export async function coletarTorneiosPickleballIntegrado(mesesAFrente = 12): Pro
             const orgMatch = firstCol.match(/Criado por\s*<a[^>]*>([\s\S]*?)<\/a>/i);
             const organizador = orgMatch ? stripHtml(orgMatch[1]) : 'CBP / Federação';
 
-            const cidadeUf = stripHtml(tds[1]).split(/\s*-\s*/);
-            const cidade = (cidadeUf[0] || 'Brasil').trim();
-            const estado = normalizarUF(cidadeUf[1] || organizador.match(/\(([A-Z]{2})\)/)?.[1] || 'SP');
+            const cidadeUfTexto = stripHtml(tds[1]);
+            const cidadeUf = cidadeUfTexto.split(/\s*-\s*/);
+            let cidade = (cidadeUf[0] || '').trim();
+            let estado =
+              normalizarUFEstrita(cidadeUf[1]) ??
+              normalizarUFEstrita(organizador.match(/\(([A-Z]{2})\)/)?.[1]) ??
+              '';
+            if (!temLocalizacaoReal(cidade, estado)) {
+              const aprofundada = extrairCidadeUfTexto(`${cidadeUfTexto} ${titulo} ${organizador}`);
+              if (aprofundada) ({ cidade, estado } = aprofundada);
+            }
+            if (!temLocalizacaoReal(cidade, estado)) continue;
 
             const datasInsc = parseRangeDatas(stripHtml(tds[3]), ano);
             const datasTorn = parseRangeDatas(stripHtml(tds[4]), ano);
@@ -134,13 +145,13 @@ export async function coletarTorneiosPickleballIntegrado(mesesAFrente = 12): Pro
                 esporte: 'Pickleball',
                 data_inicio: datasTorn.inicio,
                 data_fim: datasTorn.fim,
-                prazo_inscricao: datasInsc?.fim ?? datasTorn.inicio,
+                prazo_inscricao: datasInsc?.fim ?? null,
                 cidade,
                 estado,
                 local_nome: `${organizador} · ${cidade}`,
                 endereco: null,
-                categorias: cat.categorias,
-                modalidades: ['Simples', 'Dupla Masculina', 'Dupla Feminina', 'Mista'],
+                categorias: [],
+                modalidades: [],
                 plataforma_origem: 'Pickleball Integrado',
                 link_inscricao: `https://pickleballintegrado.com.br/torneio_painel_info/index/${id}`,
                 valor_inscricao: null,
