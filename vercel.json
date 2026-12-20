@@ -6,7 +6,7 @@
     },
     {
       "path": "/api/sync-torneios?fonte=letzplay",
-      "schedule": "18 22 * * *"
+      "schedule": "47 22 * * *"
     }
   ],
   "rewrites": [
