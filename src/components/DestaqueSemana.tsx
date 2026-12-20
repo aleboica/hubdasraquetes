@@ -39,7 +39,7 @@ function diasAte(dataISO: string, hoje: Date): number {
 }
 
 /**
- * Vitrine semanal: torneio da capital ou da Grande SP escolhido
+ * Vitrine semanal: torneio da Capital (inclui Cotia) ou da Grande SP escolhido
  * deterministicamente pela semana (ver HomePage). Sem rótulo escrito —
  * o bloco se impõe pelo visual, diferente dos cards comuns: foto em
  * tela cheia, faixa diagonal limão, data gigante lateral e rodapé
@@ -89,8 +89,8 @@ export function DestaqueSemana({
   const categorias = [...(torneio.categorias ?? []), ...(torneio.modalidades ?? [])]
     .filter(Boolean)
     .slice(0, 6);
-  // Cidade real do torneio (pode ser Grande SP, ex.: Cotia) — nunca
-  // chamar outra cidade de capital.
+  // Cidade real do torneio (ex.: Cotia, classificada na Capital/Zona
+  // Oeste) — o card mostra sempre a cidade verdadeira.
   const cidadeUf = `${torneio.cidade} - ${torneio.estado}`;
   const arena =
     torneio.local_nome &&

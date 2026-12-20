@@ -41,6 +41,12 @@ import {
   limparDescricaoPublica
 } from '@/lib/torneios';
 import { fotosDaLista } from '@/lib/fotos-esporte';
+import {
+  classificarCidadeSP,
+  ehElegivelVitrineSP,
+  zonaDaCidadeSP,
+  type RegiaoSPFiltro,
+} from '@/lib/regiao-sp';
 import type { Torneio } from '@/types/database';
 import { Navbar } from '@/components/Navbar';
 import { TorneioCard } from '@/components/TorneioCard';
@@ -138,94 +144,12 @@ function carregarLugaresProcurados(): LugarProcurado[] {
 
 const ESTADO_PADRAO = 'SP';
 
-/**
- * Divisão de São Paulo pedida pela usuária:
- * - Capital: somente a cidade de São Paulo (subdividida por zonas);
- * - Litoral Norte: Ubatuba, Caraguatatuba, São Sebastião e Ilhabela;
- * - Litoral Sul: Baixada Santista e litoral sul (Bertioga entra aqui,
- *   pois faz parte da Baixada Santista, junto de Guarujá e Santos);
- * - Interior: todo o restante do estado, incluindo a Grande SP fora da
- *   capital (Guarulhos, Osasco, ABC etc.).
- */
-type RegiaoSPFiltro = '' | 'capital' | 'litoral-norte' | 'litoral-sul' | 'interior';
-
 const REGIOES_SP: { id: Exclude<RegiaoSPFiltro, ''>; label: string }[] = [
   { id: 'capital', label: 'Capital' },
   { id: 'litoral-norte', label: 'Litoral Norte' },
   { id: 'litoral-sul', label: 'Litoral Sul' },
   { id: 'interior', label: 'Interior' },
 ];
-
-const CIDADES_LITORAL_NORTE_SP = new Set(
-  ['Ubatuba', 'Caraguatatuba', 'São Sebastião', 'Ilhabela'].map((c) =>
-    c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
-  )
-);
-
-const CIDADES_LITORAL_SUL_SP = new Set(
-  [
-    'Bertioga',
-    'Riviera de São Lourenço',
-    'Guarujá',
-    'Santos',
-    'São Vicente',
-    'Cubatão',
-    'Praia Grande',
-    'Mongaguá',
-    'Itanhaém',
-    'Peruíbe',
-    'Iguape',
-    'Ilha Comprida',
-    'Cananéia',
-  ].map((c) => c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim())
-);
-
-/**
- * Grande SP (Região Metropolitana de São Paulo), só para o pool do
- * Destaque da semana. NÃO muda a classificação do filtro: no filtro,
- * Capital continua sendo só a cidade de São Paulo e a Grande SP
- * continua contando como Interior.
- */
-const CIDADES_GRANDE_SP = new Set(
-  [
-    'São Paulo',
-    'Arujá', 'Barueri', 'Biritiba Mirim', 'Caieiras', 'Cajamar',
-    'Carapicuíba', 'Cotia', 'Diadema', 'Embu das Artes', 'Embu-Guaçu',
-    'Ferraz de Vasconcelos', 'Francisco Morato', 'Franco da Rocha',
-    'Guararema', 'Guarulhos', 'Itapecerica da Serra', 'Itapevi',
-    'Itaquaquecetuba', 'Jandira', 'Juquitiba', 'Mairiporã', 'Mauá',
-    'Mogi das Cruzes', 'Osasco', 'Pirapora do Bom Jesus', 'Poá',
-    'Ribeirão Pires', 'Rio Grande da Serra', 'Salesópolis', 'Santa Isabel',
-    'Santana de Parnaíba', 'Santo André', 'São Bernardo do Campo',
-    'São Caetano do Sul', 'São Lourenço da Serra', 'Suzano',
-    'Taboão da Serra', 'Vargem Grande Paulista',
-  ].map((c) =>
-    c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
-  )
-);
-
-function ehCapitalOuGrandeSP(cidade: string): boolean {
-  const c = cidade
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim();
-  return CIDADES_GRANDE_SP.has(c);
-}
-
-function classificarCidadeSP(cidade: string): Exclude<RegiaoSPFiltro, ''> {
-  const c = cidade
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (c === 'sao paulo') return 'capital';
-  if (CIDADES_LITORAL_NORTE_SP.has(c)) return 'litoral-norte';
-  if (CIDADES_LITORAL_SUL_SP.has(c)) return 'litoral-sul';
-  return 'interior';
-}
 
 const ZONAS_SP = [
   'Todas as zonas',
@@ -258,6 +182,7 @@ const BAIRROS_POR_ZONA_SP: Record<Exclude<(typeof ZONAS_SP)[number], 'Todas as z
     'pinheiros', 'perdizes', 'lapa', 'pompeia', 'barra funda', 'butanta',
     'jaguare', 'vila leopoldina', 'alto de pinheiros', 'jardim paulista',
     'sumare', 'rio pequeno', 'raposo tavares', 'vila sonia', 'zona oeste',
+    'cotia', 'granja viana',
   ],
   Centro: [
     'centro', 'bela vista', 'consolacao', 'higienopolis', 'republica', 'liberdade',
@@ -564,7 +489,7 @@ export default function HomePage() {
     };
   }, [torneios, estadoFiltro, esporteFiltro]);
 
-  // Destaque da semana: torneio da capital ou da Grande SP que ainda
+  // Destaque da semana: torneio da Capital (inclui Cotia) ou da Grande SP que ainda
   // vai começar, escolhido deterministicamente pela semana ISO (mesmo
   // torneio para todo mundo na semana, troca na seguinte). Entre os mais
   // completos (arena/endereço, categorias, premiação, imagem).
@@ -572,7 +497,7 @@ export default function HomePage() {
     const today = hojeSaoPaulo();
     const elegiveis = torneios.filter((t) => {
       if (t.estado !== ESTADO_PADRAO) return false;
-      if (!ehCapitalOuGrandeSP(t.cidade)) return false;
+      if (!ehElegivelVitrineSP(t.cidade)) return false;
       return inscricaoAberta(t, today);
     });
     if (elegiveis.length === 0) return null;
@@ -629,7 +554,12 @@ export default function HomePage() {
       ) {
         const bairros =
           BAIRROS_POR_ZONA_SP[zonaSpFiltro as Exclude<(typeof ZONAS_SP)[number], 'Todas as zonas'>];
-        if (bairros) {
+        const zonaDaCidade = zonaDaCidadeSP(t.cidade);
+        if (zonaDaCidade) {
+          // Cotia é Capital/Zona Oeste pela própria cidade, sem depender
+          // de bairro/endereço (e não entra em nenhuma outra zona).
+          if (zonaDaCidade !== zonaSpFiltro) return false;
+        } else if (bairros) {
           const textoLocal = normalizarBusca(
             `${t.endereco || ''} ${t.local_nome || ''} ${t.titulo || ''}`
           );
@@ -1418,8 +1348,9 @@ export default function HomePage() {
                 })}
                 </div>
                 <p className="mt-1.5 text-[11px] leading-relaxed text-[#A1A1AA]">
-                  A zona usa o bairro/endereço da arena quando informado. Torneios da Capital
-                  sem bairro aparecem em “Todas as zonas”.
+                  Cotia entra na Zona Oeste. Para a cidade de São Paulo, a zona usa o
+                  bairro/endereço da arena quando informado; sem bairro, o torneio aparece
+                  em “Todas as zonas”.
                 </p>
               </div>
             )}

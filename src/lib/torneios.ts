@@ -276,7 +276,7 @@ const CIDADES_LITORAL_SP = new Set(
   ].map(normalizarCidade)
 );
 
-/** Classifica uma cidade paulista em Capital (inclui Grande SP), Litoral ou Interior. */
+/** Classifica uma cidade paulista em Capital (inclui Cotia e Grande SP), Litoral ou Interior. */
 export function classificarRegiaoSP(cidade: string): Exclude<RegiaoSP, ''> {
   const c = normalizarCidade(cidade);
   if (CIDADES_CAPITAL_SP.has(c)) return 'capital';

@@ -266,7 +266,12 @@ export function RadarAlertasSection() {
           {modo === 'alerta' && (
             <>
               {estado === 'SP' && (
-                <Chips rotulo="Região de São Paulo (pode marcar mais de uma)" opcoes={REGIOES_SP} selecionados={regioes} onToggle={(o) => setRegioes((l) => alternar(l, o))} disabled={enviando} />
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Chips rotulo="Região de São Paulo (pode marcar mais de uma)" opcoes={REGIOES_SP} selecionados={regioes} onToggle={(o) => setRegioes((l) => alternar(l, o))} disabled={enviando} />
+                  <p className="text-[11px] leading-relaxed text-[#A1A1AA]">
+                    Cotia entra em Capital — Zona Oeste.
+                  </p>
+                </div>
               )}
               <Chips rotulo="Distância que você topa viajar" opcoes={RAIOS} selecionados={[raio]} onToggle={setRaio} disabled={enviando} />
               <Chips rotulo="Nível / categoria (pode marcar mais de um)" opcoes={NIVEIS} selecionados={niveis} onToggle={(o) => setNiveis((l) => alternar(l, o))} disabled={enviando} />
