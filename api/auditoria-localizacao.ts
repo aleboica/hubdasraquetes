@@ -20,8 +20,8 @@ export async function GET(): Promise<Response> {
       ORDER BY data_inicio ASC
     `) as unknown as RegistroLimpeza[];
     const logs = (await sql`
-      SELECT created_at, details FROM ingestion_logs
-      WHERE source_platform = 'daily_cron'
+      SELECT created_at, source_platform, details FROM ingestion_logs
+      WHERE source_platform IN ('daily_cron', 'limpeza_localizacao')
       ORDER BY created_at DESC LIMIT 3
     `) as unknown as { created_at: string; details: string | null }[];
     return Response.json(
