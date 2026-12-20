@@ -85,7 +85,7 @@ export function ContatoSection() {
   return (
     <section
       id="contato"
-      className="relative isolate overflow-hidden bg-[#0B1F1A] px-4 py-20 text-white sm:px-6 sm:py-24 lg:px-8"
+      className="tema-fixo-escuro relative isolate overflow-hidden bg-[#0B1F1A] px-4 py-20 text-white sm:px-6 sm:py-24 lg:px-8"
       aria-labelledby="contato-titulo"
     >
       {/* Arte editorial fundida ao fundo #0B1F1A sem cantos nem bordas */}
@@ -101,7 +101,7 @@ export function ContatoSection() {
         <div className="painel-vidro">
           <span className="mb-3 inline-flex items-center gap-2 text-[11px] font-bold tracking-[0.26em] text-[#A3E635] uppercase">
             <Mail className="h-3.5 w-3.5" />
-            02 · Não encontrou seu torneio?
+            Não encontrou seu torneio?
           </span>
 
           <h2

@@ -31,6 +31,21 @@ const SYMPLA_QUERIES = [
   'torneio+de+tenis',
   'open+tenis',
   'campeonato+tenis',
+  'beach+tenis',
+  'tenis+de+praia',
+  'campeonato+beach+tennis',
+  'open+de+tenis',
+  'circuito+de+tenis',
+  'torneio+pickleball',
+  'open+pickleball',
+  'copa+padel',
+  'circuito+padel',
+  'beach+tennis+fortaleza',
+  'beach+tennis+florianopolis',
+  'beach+tennis+rio+de+janeiro',
+  'beach+tennis+salvador',
+  'beach+tennis+curitiba',
+  'beach+tennis+recife',
 ];
 
 const USER_AGENT = 'Mozilla/5.0 (compatible; HubDasRaquetesBot/1.0; +https://github.com/aleboica/hubdasraquetes)';
@@ -98,7 +113,11 @@ function extrairLinksCandidatos(html: string): string[] {
       slug.includes('pickleball') ||
       slug.includes('torneio-de-tenis') ||
       slug.includes('aberto-de-tenis') ||
-      slug.includes('tennis-open')
+      slug.includes('tennis-open') ||
+      slug.includes('open-de-tenis') ||
+      slug.includes('circuito-de-tenis') ||
+      slug.includes('copa-de-tenis') ||
+      slug.includes('campeonato-de-tenis')
     ) {
       filtrados.push(rawUrl);
     }

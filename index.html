@@ -7,6 +7,25 @@
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
     <meta name="theme-color" content="#0A0A0A" />
+    <script>
+      // Tema Dia/Noite antes da primeira pintura, sem flash: escolha salva
+      // ou, na primeira visita, a preferência do aparelho.
+      (function () {
+        var tema = 'noite';
+        try {
+          var salvo = window.localStorage.getItem('racketon_theme');
+          if (salvo === 'dark') tema = 'noite';
+          else if (salvo === 'light') tema = 'dia';
+          else if (window.matchMedia('(prefers-color-scheme: light)').matches) tema = 'dia';
+        } catch (e) {
+          /* segue Noite */
+        }
+        document.documentElement.dataset.theme = tema;
+        document.documentElement.style.colorScheme = tema === 'noite' ? 'dark' : 'light';
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', tema === 'noite' ? '#0A0A0A' : '#F6F7F2');
+      })();
+    </script>
     <title>Hub das Raquetes — Torneios, Esportes e Conexão</title>
     <meta
       name="description"
@@ -17,7 +36,31 @@
       property="og:description"
       content="Hub das Raquetes — Torneios, Esportes e Conexão. Todos os torneios de Beach Tennis, Tênis, Padel e Pickleball do Brasil em um só lugar."
     />
-    <meta property="og:image" content="/assets/logo-hr.jpg" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://hubdasraquetes.vercel.app/" />
+    <meta property="og:site_name" content="Hub das Raquetes" />
+    <meta
+      property="og:image"
+      content="https://hubdasraquetes.vercel.app/assets/logo-hr.jpg"
+    />
+    <meta property="og:image:width" content="1983" />
+    <meta property="og:image:height" content="793" />
+    <meta
+      property="og:image:alt"
+      content="Hub das Raquetes — Beach Tennis, Tênis, Padel e Pickleball"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Hub das Raquetes — Torneios, Esportes e Conexão" />
+    <meta
+      name="twitter:description"
+      content="Todos os torneios de Beach Tennis, Tênis, Padel e Pickleball do Brasil em um só lugar."
+    />
+    <meta
+      name="twitter:image"
+      content="https://hubdasraquetes.vercel.app/assets/logo-hr.jpg"
+    />
+    <link rel="icon" type="image/svg+xml" href="/assets/logo/simbolo-hr-claro.svg" />
+    <link rel="apple-touch-icon" href="/assets/logo/simbolo-hr-claro.svg" />
     <link rel="preload" as="image" href="/assets/video/hero-poster.webp" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -26,7 +69,7 @@
       rel="stylesheet"
     />
   </head>
-  <body class="bg-[#0A0A0A] text-[#F8F7F4] antialiased">
+  <body class="antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

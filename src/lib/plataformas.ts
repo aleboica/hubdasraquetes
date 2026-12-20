@@ -16,7 +16,7 @@ export interface PlataformaInfo {
 }
 
 export const DIRETORIO_PLATAFORMAS: PlataformaInfo[] = [
-  // 1. SINCRONIZAÇÃO AUTOMÁTICA DIÁRIA (8 fontes oficiais)
+  // 1. SINCRONIZAÇÃO AUTOMÁTICA DIÁRIA (12 fontes monitoradas; nem todas têm torneio futuro todo dia)
   {
     id: 'tenis-integrado',
     nome: 'Tênis Integrado (CBT)',
@@ -68,7 +68,7 @@ export const DIRETORIO_PLATAFORMAS: PlataformaInfo[] = [
     modo: 'sync_diario',
     esportes: ['Pickleball'],
     regiao: 'Todo o Brasil',
-    resumo: 'Calendário oficial da Confederação Brasileira de Pickleball, Copa do Brasil e estaduais.',
+    resumo: 'Calendário oficial da CBP monitorado diariamente; etapas futuras entram assim que são publicadas.',
     urlOficial: 'https://pickleballintegrado.com.br/new_torneio/index3',
     rotuloLink: 'Calendário CBP',
   },
@@ -79,7 +79,7 @@ export const DIRETORIO_PLATAFORMAS: PlataformaInfo[] = [
     modo: 'sync_diario',
     esportes: ['Beach Tennis', 'Tênis', 'Padel'],
     regiao: 'Todo o Brasil',
-    resumo: 'Circuitos de arenas, ligas regionais e copas abertas monitorados diariamente via API pública.',
+    resumo: 'API pública monitorada diariamente; entra automaticamente quando há torneio de raquete futuro publicado.',
     urlOficial: 'https://oticketplay.com.br/events',
     rotuloLink: 'Abrir OTicket Play',
   },
@@ -111,10 +111,10 @@ export const DIRETORIO_PLATAFORMAS: PlataformaInfo[] = [
     id: 'letzplay',
     nome: 'LetzPlay',
     chavesBanco: ['LetzPlay'],
-    modo: 'acesso_direto',
+    modo: 'sync_diario',
     esportes: ['Beach Tennis', 'Padel', 'Tênis', 'Pickleball'],
     regiao: 'Todo o Brasil (por arena)',
-    resumo: 'Páginas por arena sincronizadas via coletor HTML, Ranking BT e envio rápido de organizadores.',
+    resumo: 'Páginas por arena sincronizadas via hubs públicos, coletor HTML, Ranking BT e envio rápido de organizadores.',
     urlOficial: 'https://letzplay.me/',
     rotuloLink: 'Buscar no LetzPlay',
   },
@@ -224,7 +224,7 @@ export const DIRETORIO_PLATAFORMAS: PlataformaInfo[] = [
     modo: 'acesso_direto',
     esportes: ['Padel', 'Pickleball', 'Tênis'],
     regiao: 'Brasil e Internacional',
-    resumo: 'Gestão de chaves e rankings ao vivo muito usada por circuitos de Padel e Pickleball.',
+    resumo: 'Muito usado na Europa; ainda sem torneios brasileiros na plataforma.',
     urlOficial: 'https://www.rankedin.com/en/tournaments',
     rotuloLink: 'Explorar RankedIn',
   },
@@ -243,10 +243,10 @@ export const DIRETORIO_PLATAFORMAS: PlataformaInfo[] = [
     id: 'tournify',
     nome: 'Tournify',
     chavesBanco: ['Tournify'],
-    modo: 'acesso_direto',
+    modo: 'sync_diario',
     esportes: ['Beach Tennis', 'Padel', 'Pickleball'],
     regiao: 'Arenas e ligas locais',
-    resumo: 'Aplicativo de chaveamento rápido usado por arenas locais em torneios de fim de semana.',
+    resumo: 'Explore público monitorado diariamente; evento de raquete no Brasil entra quando aparecer.',
     urlOficial: 'https://www.tournifyapp.com/',
     rotuloLink: 'Abrir Tournify',
   },

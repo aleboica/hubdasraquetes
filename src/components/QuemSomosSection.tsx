@@ -43,9 +43,8 @@ export function QuemSomosSection({ isDark = false, onEnviarTorneio }: QuemSomosS
               )}
             >
               O <strong>Hub das Raquetes</strong> nasceu da rotina real de quem
-              joga Beach Tennis, Tênis, Padel e Pickleball e cansou de procurar etapas espalhadas em
-              dezenas de lugares diferentes — LetzPlay, OTicket Play, Tênis Integrado, Grippo,
-              RankedIn, Sympla, Ticket Sports, Tournify e federações estaduais.
+              joga Beach Tennis, Tênis, Padel e Pickleball e cansou de procurar etapas espalhadas
+              pela internet, uma de cada vez.
             </p>
 
             <p

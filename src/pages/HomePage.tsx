@@ -17,27 +17,30 @@ import {
   PencilLine,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   Tag,
   Trophy,
   X,
 } from 'lucide-react';
 import { neon } from '@/lib/neon';
 import { useToast } from '@/contexts/ToastContext';
+import { useTheme } from '@/contexts/theme-context';
 import { ESPORTE_ESTILOS, ESPORTES, ESTADOS_BRASIL, type Esporte } from '@/lib/constants';
 import {
   buildWhatsAppShareUrl,
   formatDateRange,
   formatDateTimeSaoPauloBR,
   formatFullDateBR,
-  classificarRegiaoSP,
   getMinActiveDateSaoPauloISO,
   isTorneioVigenteD1,
   matchesPeriodo,
+  parseLocalDate,
   trackInscricaoClick,
   trackWhatsAppShare,
   type PeriodoFiltro,
-  type RegiaoSP,
+  limparDescricaoPublica
 } from '@/lib/torneios';
+import { fotosDaLista } from '@/lib/fotos-esporte';
 import type { Torneio } from '@/types/database';
 import { Navbar } from '@/components/Navbar';
 import { TorneioCard } from '@/components/TorneioCard';
@@ -45,6 +48,8 @@ import { CalendarioMensal } from '@/components/CalendarioMensal';
 import { ComoFuncionaSection } from '@/components/ComoFuncionaSection';
 import { RadarAlertasSection } from '@/components/RadarAlertasSection';
 import { OrganizadoresSection } from '@/components/OrganizadoresSection';
+import { RodapeLegal } from '@/components/RodapeLegal';
+import { DestaqueSemana } from '@/components/DestaqueSemana';
 import { QuemSomosSection } from '@/components/QuemSomosSection';
 import { EnvioRapidoTorneioModal } from '@/components/EnvioRapidoTorneioModal';
 import { ConviteIaTorneioPanel } from '@/components/AssistenteGeminiSection';
@@ -69,6 +74,40 @@ const FORMATOS_TORNEIO = [
 ] as const;
 
 const LUGARES_STORAGE_KEY = 'hub_raquetes_lugares_procurados_v1';
+
+/** Fotos dos 4 esportes (hero em faixas diagonais, direção B). */
+const FOTOS_ESPORTES: { esporte: Esporte; src: string; alt: string; posicao: string }[] = [
+  {
+    esporte: 'Beach Tennis',
+    src: '/assets/img/esportes/beach-tennis.svg',
+    alt: 'Jogador de Beach Tennis na areia',
+    posicao: 'object-[50%_30%]',
+  },
+  {
+    esporte: 'Tênis',
+    src: '/assets/img/esportes/tenis.svg',
+    alt: 'Jogador de Tênis no saibro',
+    // No desktop a borda diagonal cortava a raquete: janela mais à
+    // esquerda empurra a foto para a direita e a raquete aparece inteira.
+    posicao: 'object-[38%_30%] lg:object-[16%_30%]',
+  },
+  {
+    esporte: 'Padel',
+    src: '/assets/img/esportes/padel.svg',
+    alt: 'Jogador de Padel em quadra de vidro',
+    // Raquete encostada na diagonal direita no desktop: janela mais à
+    // direita traz a raquete para dentro da faixa.
+    posicao: 'object-[55%_30%] lg:object-[74%_30%]',
+  },
+  {
+    esporte: 'Pickleball',
+    src: '/assets/img/esportes/pickleball.svg',
+    alt: 'Jogador de Pickleball com a bola amarela',
+    // Paddle na mão esquerda, baixo: janela à esquerda e um pouco
+    // abaixo para ele ficar visível no desktop.
+    posicao: 'object-[50%_35%] lg:object-[26%_44%]',
+  },
+];
 
 interface LugarProcurado {
   id: string;
@@ -100,11 +139,94 @@ function carregarLugaresProcurados(): LugarProcurado[] {
 
 const ESTADO_PADRAO = 'SP';
 
-const REGIOES_SP: { id: Exclude<RegiaoSP, ''>; label: string }[] = [
+/**
+ * Divisão de São Paulo pedida pela usuária:
+ * - Capital: somente a cidade de São Paulo (subdividida por zonas);
+ * - Litoral Norte: Ubatuba, Caraguatatuba, São Sebastião e Ilhabela;
+ * - Litoral Sul: Baixada Santista e litoral sul (Bertioga entra aqui,
+ *   pois faz parte da Baixada Santista, junto de Guarujá e Santos);
+ * - Interior: todo o restante do estado, incluindo a Grande SP fora da
+ *   capital (Guarulhos, Osasco, ABC etc.).
+ */
+type RegiaoSPFiltro = '' | 'capital' | 'litoral-norte' | 'litoral-sul' | 'interior';
+
+const REGIOES_SP: { id: Exclude<RegiaoSPFiltro, ''>; label: string }[] = [
   { id: 'capital', label: 'Capital' },
-  { id: 'litoral', label: 'Litoral' },
+  { id: 'litoral-norte', label: 'Litoral Norte' },
+  { id: 'litoral-sul', label: 'Litoral Sul' },
   { id: 'interior', label: 'Interior' },
 ];
+
+const CIDADES_LITORAL_NORTE_SP = new Set(
+  ['Ubatuba', 'Caraguatatuba', 'São Sebastião', 'Ilhabela'].map((c) =>
+    c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+  )
+);
+
+const CIDADES_LITORAL_SUL_SP = new Set(
+  [
+    'Bertioga',
+    'Riviera de São Lourenço',
+    'Guarujá',
+    'Santos',
+    'São Vicente',
+    'Cubatão',
+    'Praia Grande',
+    'Mongaguá',
+    'Itanhaém',
+    'Peruíbe',
+    'Iguape',
+    'Ilha Comprida',
+    'Cananéia',
+  ].map((c) => c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim())
+);
+
+/**
+ * Grande SP (Região Metropolitana de São Paulo), só para o pool do
+ * Destaque da semana. NÃO muda a classificação do filtro: no filtro,
+ * Capital continua sendo só a cidade de São Paulo e a Grande SP
+ * continua contando como Interior.
+ */
+const CIDADES_GRANDE_SP = new Set(
+  [
+    'São Paulo',
+    'Arujá', 'Barueri', 'Biritiba Mirim', 'Caieiras', 'Cajamar',
+    'Carapicuíba', 'Cotia', 'Diadema', 'Embu das Artes', 'Embu-Guaçu',
+    'Ferraz de Vasconcelos', 'Francisco Morato', 'Franco da Rocha',
+    'Guararema', 'Guarulhos', 'Itapecerica da Serra', 'Itapevi',
+    'Itaquaquecetuba', 'Jandira', 'Juquitiba', 'Mairiporã', 'Mauá',
+    'Mogi das Cruzes', 'Osasco', 'Pirapora do Bom Jesus', 'Poá',
+    'Ribeirão Pires', 'Rio Grande da Serra', 'Salesópolis', 'Santa Isabel',
+    'Santana de Parnaíba', 'Santo André', 'São Bernardo do Campo',
+    'São Caetano do Sul', 'São Lourenço da Serra', 'Suzano',
+    'Taboão da Serra', 'Vargem Grande Paulista',
+  ].map((c) =>
+    c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
+  )
+);
+
+function ehCapitalOuGrandeSP(cidade: string): boolean {
+  const c = cidade
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+  return CIDADES_GRANDE_SP.has(c);
+}
+
+function classificarCidadeSP(cidade: string): Exclude<RegiaoSPFiltro, ''> {
+  const c = cidade
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (c === 'sao paulo') return 'capital';
+  if (CIDADES_LITORAL_NORTE_SP.has(c)) return 'litoral-norte';
+  if (CIDADES_LITORAL_SUL_SP.has(c)) return 'litoral-sul';
+  return 'interior';
+}
 
 const ZONAS_SP = [
   'Todas as zonas',
@@ -147,6 +269,55 @@ const BAIRROS_POR_ZONA_SP: Record<Exclude<(typeof ZONAS_SP)[number], 'Todas as z
 const NOME_ESTADO_POR_UF = new Map(
   ESTADOS_BRASIL.map((e) => [e.uf.toUpperCase(), e.nome])
 );
+
+/** Hoje no fuso America/Sao_Paulo (data vigente do site). */
+function hojeSaoPaulo(): Date {
+  const partes = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+  const [ano, mes, dia] = partes.split('-').map(Number);
+  return new Date(ano, mes - 1, dia);
+}
+
+function hojeSaoPauloISO(): string {
+  const h = hojeSaoPaulo();
+  const mm = String(h.getMonth() + 1).padStart(2, '0');
+  const dd = String(h.getDate()).padStart(2, '0');
+  return `${h.getFullYear()}-${mm}-${dd}`;
+}
+
+/**
+ * Regra da vitrine: só torneio que ainda vai começar. Se já começou
+ * (inclusive começando hoje), a inscrição já fechou e ele sai do site.
+ * Também sai quem tem prazo de inscrição vencido.
+ */
+function inscricaoAberta(
+  t: Pick<Torneio, 'data_inicio' | 'prazo_inscricao'>,
+  today: Date
+): boolean {
+  if (parseLocalDate(t.data_inicio) <= today) return false;
+  if (t.prazo_inscricao && parseLocalDate(t.prazo_inscricao) < today) return false;
+  return true;
+}
+
+/** Rótulo da faixa de data: Hoje, Amanhã ou "sáb · 10 de jan". */
+function rotuloFaixaData(dataISO: string, hoje: Date): string {
+  const data = parseLocalDate(dataISO);
+  const diffDias = Math.round((data.getTime() - hoje.getTime()) / 86_400_000);
+  const formatado = new Intl.DateTimeFormat('pt-BR', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  })
+    .format(data)
+    .replace('.', '');
+  if (diffDias === 0) return `Hoje · ${formatado}`;
+  if (diffDias === 1) return `Amanhã · ${formatado}`;
+  return formatado.charAt(0).toUpperCase() + formatado.slice(1);
+}
 
 function normalizarBusca(texto: string): string {
   return texto
@@ -198,35 +369,19 @@ export default function HomePage() {
   const [periodoFiltro, setPeriodoFiltro] = useState<PeriodoFiltro>('todos');
   const [dataDe, setDataDe] = useState('');
   const [dataAte, setDataAte] = useState('');
-  const [categoriaFiltro, setCategoriaFiltro] = useState('');
-  const [formatoFiltro, setFormatoFiltro] = useState('Todos');
-  const [isDark, setIsDark] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return window.localStorage.getItem('racketon_theme') === 'dark';
-  });
-
-  function toggleTheme() {
-    setIsDark((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem('racketon_theme', next ? 'dark' : 'light');
-      } catch {
-        // ignora
-      }
-      return next;
-    });
-  }
+  const [categoriasFiltro, setCategoriasFiltro] = useState<string[]>([]);
+  const [formatosFiltro, setFormatosFiltro] = useState<string[]>([]);
+  const { isDark, toggleTheme } = useTheme();
   const [estadoFiltro, setEstadoFiltro] = useState(() => {
     const uf = (searchParams.get('estado') || '').trim().toUpperCase();
     if (NOME_ESTADO_POR_UF.has(uf)) return uf;
     // Padrão de busca: São Paulo (a menos que a URL peça uma cidade específica sem estado)
     return searchParams.get('cidade') || searchParams.get('busca') ? '' : ESTADO_PADRAO;
   });
-  const [regiaoFiltro, setRegiaoFiltro] = useState<RegiaoSP>('');
+  const [regiaoFiltro, setRegiaoFiltro] = useState<RegiaoSPFiltro>('');
   const [zonaSpFiltro, setZonaSpFiltro] = useState<string>('Todas as zonas');
-  const [filtrosAvancadosAberto, setFiltrosAvancadosAberto] = useState(false);
-  const [plataformaFiltro, setPlataformaFiltro] = useState('');
   const [visualizacao, setVisualizacao] = useState<'grid' | 'calendario'>('grid');
+  const [filtroAvancadoAberto, setFiltroAvancadoAberto] = useState(false);
   const [limiteCards, setLimiteCards] = useState(18);
   const [lugaresProcurados, setLugaresProcurados] = useState<LugarProcurado[]>(() =>
     carregarLugaresProcurados()
@@ -367,20 +522,38 @@ export default function HomePage() {
       Padel: 0,
       Pickleball: 0,
     };
-    const porPlataforma: Record<string, number> = {};
+    const porEstado: Record<string, number> = {};
+    const porRegiaoSP: Record<Exclude<RegiaoSPFiltro, ''>, number> = {
+      capital: 0,
+      'litoral-norte': 0,
+      'litoral-sul': 0,
+      interior: 0,
+    };
     for (const t of ativos) {
+      if (t.estado === ESTADO_PADRAO) {
+        porRegiaoSP[classificarCidadeSP(t.cidade)] += 1;
+      }
       if (t.esporte in porEsporte) {
         porEsporte[t.esporte] += 1;
       }
-      const platCanonica = formatPlatformDisplayBadge(t.plataforma_origem);
-      porPlataforma[platCanonica] = (porPlataforma[platCanonica] ?? 0) + 1;
+      // Contador por estado respeita a modalidade selecionada, na mesma
+      // regra da lista (só torneio que ainda vai começar, inscrição aberta).
+      if (esporteFiltro === 'Todos' || t.esporte === esporteFiltro) {
+        const uf = (t.estado || '').toUpperCase();
+        if (uf) porEstado[uf] = (porEstado[uf] ?? 0) + 1;
+      }
     }
 
     return {
       totalAtivos: ativos.length,
       proximos7: proximos7.length,
       porEsporte,
-      porPlataforma,
+      porEstado,
+      porRegiaoSP,
+      ultimaAtualizacao: ativos.reduce<string | null>((max, t) => {
+        const v = t.ultima_sincronizacao;
+        return v && (!max || v > max) ? v : max;
+      }, null),
       cidadesLista: Array.from(cidadesFiltradasSet).sort((a, b) => a.localeCompare(b, 'pt-BR')),
       cidadesTodoBrasil: Array.from(cidades).sort((a, b) => a.localeCompare(b, 'pt-BR')),
       cidadesNomes,
@@ -390,7 +563,48 @@ export default function HomePage() {
         return a.localeCompare(b, 'pt-BR');
       }),
     };
-  }, [torneios, estadoFiltro]);
+  }, [torneios, estadoFiltro, esporteFiltro]);
+
+  // Destaque da semana: torneio da capital ou da Grande SP que ainda
+  // vai começar, escolhido deterministicamente pela semana ISO (mesmo
+  // torneio para todo mundo na semana, troca na seguinte). Entre os mais
+  // completos (arena/endereço, categorias, premiação, imagem).
+  const torneioDestaque = useMemo(() => {
+    const today = hojeSaoPaulo();
+    const elegiveis = torneios.filter((t) => {
+      if (t.estado !== ESTADO_PADRAO) return false;
+      if (!ehCapitalOuGrandeSP(t.cidade)) return false;
+      return inscricaoAberta(t, today);
+    });
+    if (elegiveis.length === 0) return null;
+    const completude = (t: Torneio) =>
+      (t.local_nome &&
+      t.local_nome.trim().toLowerCase() !== `${t.cidade} - ${t.estado}`.toLowerCase()
+        ? 2
+        : 0) +
+      (t.endereco ? 2 : 0) +
+      Math.min(t.categorias?.length ?? 0, 4) +
+      (t.premiacao ? 2 : 0) +
+      (t.imagem_url ? 2 : 0) +
+      (t.prazo_inscricao ? 1 : 0);
+    const pool = [...elegiveis]
+      .sort(
+        (a, b) =>
+          completude(b) - completude(a) ||
+          a.data_inicio.localeCompare(b.data_inicio) ||
+          a.id.localeCompare(b.id)
+      )
+      .slice(0, 12);
+    // Semana ISO em America/Sao_Paulo (hojeSaoPaulo já é a data local).
+    const quinta = new Date(today);
+    quinta.setDate(today.getDate() + 4 - (today.getDay() || 7));
+    const inicioAno = new Date(quinta.getFullYear(), 0, 1);
+    const semana = Math.ceil(((quinta.getTime() - inicioAno.getTime()) / 86_400_000 + 1) / 7);
+    const seed = `${quinta.getFullYear()}-W${semana}`;
+    let hash = 0;
+    for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+    return pool[hash % pool.length];
+  }, [torneios]);
 
   const torneiosFiltrados = useMemo(() => {
     const termoNome = normalizarBusca(nomeFiltro);
@@ -405,7 +619,7 @@ export default function HomePage() {
       if (
         estadoFiltro === ESTADO_PADRAO &&
         regiaoFiltro &&
-        classificarRegiaoSP(t.cidade) !== regiaoFiltro
+        classificarCidadeSP(t.cidade) !== regiaoFiltro
       ) {
         return false;
       }
@@ -423,17 +637,10 @@ export default function HomePage() {
           if (!bairros.some((b) => textoLocal.includes(b))) return false;
         }
       }
-      if (
-        plataformaFiltro &&
-        formatPlatformDisplayBadge(t.plataforma_origem) !==
-          formatPlatformDisplayBadge(plataformaFiltro)
-      ) {
-        return false;
-      }
 
       if (termoNome) {
         const nomeHaystack = normalizarBusca(
-          `${t.titulo} ${t.local_nome} ${t.cidade} ${t.descricao || ''} ${t.plataforma_origem}`
+          `${t.titulo} ${t.local_nome} ${t.cidade}`
         );
         if (!nomeHaystack.includes(termoNome)) {
           return false;
@@ -455,37 +662,42 @@ export default function HomePage() {
         return false;
       }
 
-      if (categoriaFiltro) {
-        const alvo = normalizarBusca(categoriaFiltro);
-        const bateCategoria = (t.categorias ?? []).some((c) => {
-          const low = normalizarBusca(c);
-          if (alvo.length === 1) return low === alvo;
-          return low.includes(alvo);
+      if (categoriasFiltro.length > 0) {
+        const bateAlguma = categoriasFiltro.some((catSel) => {
+          const alvo = normalizarBusca(catSel);
+          const bateCategoria = (t.categorias ?? []).some((c) => {
+            const low = normalizarBusca(c);
+            if (alvo.length === 1) return low === alvo;
+            return low.includes(alvo);
+          });
+          const bateModalidade =
+            alvo === 'mista' &&
+            (t.modalidades ?? []).some((m) => normalizarBusca(m).includes('mista'));
+          return bateCategoria || bateModalidade;
         });
-        const bateModalidade =
-          alvo === 'mista' &&
-          (t.modalidades ?? []).some((m) => normalizarBusca(m).includes('mista'));
-        if (!bateCategoria && !bateModalidade) return false;
+        if (!bateAlguma) return false;
       }
 
-      if (formatoFiltro && formatoFiltro !== 'Todos') {
-        const alvoFmt = normalizarBusca(formatoFiltro);
+      if (formatosFiltro.length > 0) {
         const textoModalidades = normalizarBusca((t.modalidades ?? []).join(' '));
         const textoTitulo = normalizarBusca(t.titulo);
         const textoCategorias = normalizarBusca((t.categorias ?? []).join(' '));
         const combinado = `${textoModalidades} ${textoTitulo} ${textoCategorias}`;
-        if (!combinado.includes(alvoFmt)) return false;
+        if (!formatosFiltro.some((fmt) => combinado.includes(normalizarBusca(fmt)))) return false;
       }
 
       return true;
     });
 
+    // Só os que ainda vão começar (D+1), do mais próximo para o mais distante.
     return [...filtrados].sort((a, b) => {
       if (termoNormalizado) {
         const aCidade = normalizarBusca(`${a.cidade} ${a.estado}`).includes(termoNormalizado) ? 0 : 1;
         const bCidade = normalizarBusca(`${b.cidade} ${b.estado}`).includes(termoNormalizado) ? 0 : 1;
         if (aCidade !== bCidade) return aCidade - bCidade;
       }
+      const porInicio = a.data_inicio.localeCompare(b.data_inicio);
+      if (porInicio !== 0) return porInicio;
       return (a.data_fim || a.data_inicio).localeCompare(b.data_fim || b.data_inicio);
     });
   }, [
@@ -496,21 +708,12 @@ export default function HomePage() {
     periodoFiltro,
     dataDe,
     dataAte,
-    categoriaFiltro,
-    formatoFiltro,
+    categoriasFiltro,
+    formatosFiltro,
     estadoFiltro,
     regiaoFiltro,
     zonaSpFiltro,
-    plataformaFiltro,
   ]);
-
-  const qtdFiltrosAvancadosAtivos =
-    (periodoFiltro !== 'todos' ? 1 : 0) +
-    (categoriaFiltro ? 1 : 0) +
-    (formatoFiltro !== 'Todos' ? 1 : 0) +
-    (estadoFiltro === ESTADO_PADRAO && regiaoFiltro === 'capital' && zonaSpFiltro !== 'Todas as zonas'
-      ? 1
-      : 0);
 
   const temFiltrosAtivos =
     Boolean(nomeFiltro.trim()) ||
@@ -519,12 +722,120 @@ export default function HomePage() {
     periodoFiltro !== 'todos' ||
     Boolean(dataDe) ||
     Boolean(dataAte) ||
-    Boolean(categoriaFiltro) ||
-    formatoFiltro !== 'Todos' ||
+    categoriasFiltro.length > 0 ||
+    formatosFiltro.length > 0 ||
     estadoFiltro !== ESTADO_PADRAO ||
     Boolean(regiaoFiltro) ||
-    (estadoFiltro === ESTADO_PADRAO && regiaoFiltro === 'capital' && zonaSpFiltro !== 'Todas as zonas') ||
-    Boolean(plataformaFiltro);
+    (estadoFiltro === ESTADO_PADRAO && regiaoFiltro === 'capital' && zonaSpFiltro !== 'Todas as zonas');
+
+  /**
+   * Faixas horizontais por data de início, em ordem crescente, cards
+   * lado a lado na faixa. Torneio que já começou não entra na lista,
+   * então não existe faixa "Em andamento".
+   */
+  const gruposPorData = useMemo(() => {
+    const hoje = hojeSaoPaulo();
+    // Datas vizinhas com poucos torneios são juntadas numa faixa só até
+    // pelo menos 8, para a grade de 4 cards não ficar com linha vazia
+    // (ex.: Padel com 1 torneio por data). A data exata segue no card.
+    // Depois, nenhum grupo pode terminar com 1 card isolado na última
+    // linha do desktop (grupo de 9, 5, 1...): rebalanceia com o grupo
+    // vizinho. Só o fim absoluto da lista pode terminar incompleto.
+    const construirGrupos = (corte: number): Torneio[][] => {
+      const porData: { data: string; torneios: Torneio[] }[] = [];
+      for (const torneio of torneiosFiltrados.slice(0, corte)) {
+        const ultimo = porData[porData.length - 1];
+        if (ultimo && ultimo.data === torneio.data_inicio) {
+          ultimo.torneios.push(torneio);
+        } else {
+          porData.push({ data: torneio.data_inicio, torneios: [torneio] });
+        }
+      }
+      const grupos: Torneio[][] = [];
+      for (const dia of porData) {
+        const atual = grupos[grupos.length - 1];
+        if (atual && atual.length < 8) {
+          atual.push(...dia.torneios);
+        } else {
+          grupos.push([...dia.torneios]);
+        }
+      }
+      // Grupo que deixaria 1 card isolado puxa 2 ou 3 cards do grupo
+      // seguinte (mantendo a ordem por data); se o seguinte é pequeno
+      // demais para ceder sem quebrar, os dois grupos viram um só.
+      for (let i = 0; i < grupos.length - 1; i += 1) {
+        if (grupos[i].length % 4 !== 1) continue;
+        const seguinte = grupos[i + 1];
+        const ceder = [2, 3].find(
+          (n) => seguinte.length - n >= 4 && (seguinte.length - n) % 4 !== 1
+        );
+        if (ceder) {
+          grupos[i].push(...seguinte.splice(0, ceder));
+        } else {
+          grupos[i].push(...seguinte);
+          grupos.splice(i + 1, 1);
+          i -= 1;
+        }
+      }
+      // Último grupo isolado: puxa 2 ou 3 do anterior, se houver.
+      if (grupos.length > 1) {
+        const ultimo = grupos[grupos.length - 1];
+        const anterior = grupos[grupos.length - 2];
+        if (ultimo.length % 4 === 1) {
+          const ceder = [2, 3].find(
+            (n) => anterior.length - n >= 4 && (anterior.length - n) % 4 !== 1
+          );
+          if (ceder) {
+            ultimo.unshift(...anterior.splice(anterior.length - ceder, ceder));
+          }
+        }
+      }
+      return grupos;
+    };
+
+    // Se ainda há torneios além do corte ("Carregar mais"), o último
+    // grupo visível também não pode terminar isolado: mostra alguns a
+    // mais até a última linha fechar sem card sozinho.
+    let corte = limiteCards;
+    let grupos = construirGrupos(corte);
+    while (
+      corte < torneiosFiltrados.length &&
+      grupos.length > 0 &&
+      grupos[grupos.length - 1].length % 4 === 1
+    ) {
+      corte = Math.min(torneiosFiltrados.length, corte + 3);
+      grupos = construirGrupos(corte);
+    }
+
+    return grupos.map((torneios) => {
+      const inicio = torneios[0].data_inicio;
+      const fim = torneios[torneios.length - 1].data_inicio;
+      return {
+        chave: `${inicio}_${fim}_${torneios.length}`,
+        rotulo:
+          inicio === fim
+            ? rotuloFaixaData(inicio, hoje)
+            : `${rotuloFaixaData(inicio, hoje)} a ${rotuloFaixaData(fim, hoje)}`,
+        torneios,
+      };
+    });
+  }, [torneiosFiltrados, limiteCards]);
+
+  /** Foto de cada card na ordem da grade (banco por estado, sem repetir vizinhos). */
+  const fotosCards = useMemo(
+    () => fotosDaLista(gruposPorData.flatMap((g) => g.torneios)),
+    [gruposPorData]
+  );
+
+  // Pode passar um pouco do limite para a última linha não fechar com
+  // card isolado; o botão "Carregar mais" conta a partir daqui.
+  const totalMostrados = gruposPorData.reduce((soma, g) => soma + g.torneios.length, 0);
+
+  /** Quantos filtros do painel avançado estão ativos (badge do botão). */
+  const filtrosAvancadosAtivos =
+    (periodoFiltro !== 'todos' ? 1 : 0) +
+    categoriasFiltro.length +
+    formatosFiltro.length;
 
   function limparFiltros() {
     setNomeFiltro('');
@@ -535,10 +846,9 @@ export default function HomePage() {
     setPeriodoFiltro('todos');
     setDataDe('');
     setDataAte('');
-    setCategoriaFiltro('');
-    setFormatoFiltro('Todos');
+    setCategoriasFiltro([]);
+    setFormatosFiltro([]);
     setEstadoFiltro(ESTADO_PADRAO);
-    setPlataformaFiltro('');
     setLimiteCards(18);
     if (searchParams.toString()) {
       setSearchParams({});
@@ -629,21 +939,6 @@ export default function HomePage() {
     }
   }
 
-  function filtrarPlataformaPeloDiretorio(plataforma: string) {
-    setNomeFiltro('');
-    setEsporteFiltro('Todos');
-    setOndeFiltro('');
-    setRegiaoFiltro('');
-    setZonaSpFiltro('Todas as zonas');
-    setPeriodoFiltro('todos');
-    setDataDe('');
-    setDataAte('');
-    setCategoriaFiltro('');
-    setEstadoFiltro('');
-    setPlataformaFiltro(plataforma);
-    setLimiteCards(18);
-    scrollToCalendario();
-  }
 
   return (
     <div
@@ -654,62 +949,127 @@ export default function HomePage() {
     >
       <Navbar
         totalTorneios={loading ? null : metricas.totalAtivos}
+<<<<<<< HEAD
         ultimaAtualizacao={ultimaAtualizacao}
+=======
+        atualizadoEm={metricas.ultimaAtualizacao}
+>>>>>>> 5cffb14d13fac125349c9f243421eb68ef1571f6
         isDark={isDark}
         onToggleTheme={toggleTheme}
         onEnviarTorneio={abrirNovoEnvioRapido}
       />
 
-      {/* 01 · HERO FOTOGRÁFICO COMPACTO E ELEGANTE */}
-      <section className="relative overflow-hidden border-b border-zinc-200 bg-[#0A0A0A] pt-24 pb-10 text-[#F8F7F4] sm:pt-28 sm:pb-12">
-        <img
-          src="/assets/video/hero-poster.webp"
-          alt="Quadra de esportes de raquete"
-          className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-center opacity-80 brightness-110"
-        />
+      {/* 01 · HERO DIREÇÃO B: FAIXAS DIAGONAIS DOS 4 ESPORTES */}
+      <section
+        className={cn(
+          'relative overflow-hidden border-b pt-[7.5rem] sm:pt-24',
+          isDark
+            ? 'border-white/10 bg-[#0A0A0A] text-[#F8F7F4]'
+            : 'border-[#10231B]/10 bg-[#EFF4E4] text-[#10231B]'
+        )}
+      >
+        {/* Brilho limão de fundo */}
         <div
-          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0A0A0A]/80 via-[#0A0A0A]/45 to-[#0A0A0A]/15"
+          className={cn(
+            'pointer-events-none absolute -top-32 -left-32 h-80 w-80 rounded-full blur-3xl',
+            isDark ? 'bg-[#A3E635]/14' : 'bg-[#A3E635]/35'
+          )}
           aria-hidden="true"
         />
-        <div className="relative z-10 mx-auto flex max-w-7xl flex-col items-start gap-6 px-4 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
-          <div className="max-w-2xl space-y-3">
-            <h1 className="font-display text-3xl font-bold tracking-tight text-white drop-shadow-sm sm:text-5xl">
-              Todos os torneios de raquete do Brasil em um só lugar.
+        <div className="relative mx-auto grid max-w-7xl lg:grid-cols-[0.7fr_1fr]">
+          {/* Texto + logo */}
+          <div className="flex flex-col justify-center gap-5 px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
+            <img
+              src={
+                isDark
+                  ? '/assets/logo/logo-horizontal-escuro.svg'
+                  : '/assets/logo/logo-horizontal-claro.svg'
+              }
+              alt="Hub das Raquetes"
+              className="h-16 w-auto select-none self-start object-contain sm:h-20"
+            />
+            <h1 className="font-display max-w-xl text-4xl leading-[1.05] font-bold tracking-tight sm:text-6xl">
+              Todos os torneios de raquete do Brasil em{' '}
+              <span className={isDark ? 'text-[#A3E635]' : 'text-[#3E7C0F]'}>um só lugar.</span>
             </h1>
-            <p className="text-base text-zinc-100 drop-shadow-sm sm:text-lg">
+            <p
+              className={cn(
+                'max-w-lg text-base leading-relaxed sm:text-lg',
+                isDark ? 'text-zinc-300' : 'text-[#3D5245]'
+              )}
+            >
               Beach Tennis, Tênis, Padel e Pickleball. Filtre por cidade, data e formato,
               chame sua dupla no WhatsApp e acesse a inscrição oficial.
             </p>
           </div>
-          <div className="flex w-full justify-center md:w-auto md:shrink-0 md:justify-end">
-            <img
-              src="/assets/logo-hr.jpg"
-              alt="Hub das Raquetes"
-              className="h-24 w-auto select-none object-contain mix-blend-screen drop-shadow-[0_4px_24px_rgba(0,0,0,0.6)] sm:h-28 md:h-36 lg:h-44"
-            />
+
+          {/* Faixas diagonais com foto de cada esporte */}
+          <div
+            className="tema-fixo-escuro relative flex h-52 gap-1.5 overflow-hidden px-4 pb-6 sm:h-64 sm:px-6 lg:h-auto lg:min-h-[560px] lg:px-0 lg:py-0"
+            aria-hidden="true"
+          >
+            {FOTOS_ESPORTES.map((foto, i) => (
+              <div
+                key={foto.esporte}
+                className={cn(
+                  'group relative flex-1 -skew-x-6 overflow-hidden rounded-xl bg-gradient-to-b from-[#1B2A12] to-[#0A0A0A] lg:rounded-none',
+                  i === 0 && 'lg:-ml-6',
+                  i === FOTOS_ESPORTES.length - 1 && 'lg:-mr-6'
+                )}
+              >
+                <img
+                  src={foto.src}
+                  alt=""
+                  loading={i === 0 ? 'eager' : 'lazy'}
+                  className={cn(
+                    'absolute inset-0 h-full w-full skew-x-6 scale-[1.15] object-cover opacity-90 lg:scale-[1.04]',
+                    foto.posicao
+                  )}
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/10" />
+                <span
+                  className={cn(
+                    'absolute bottom-3 -translate-x-1/2 skew-x-6 rounded-full bg-black/55 px-1.5 py-1 text-center font-mono text-[9px] leading-tight font-bold tracking-wide sm:px-2.5 sm:text-xs sm:tracking-wider text-[#A3E635] uppercase backdrop-blur-sm sm:text-xs',
+                    i === 0 ? 'left-[64%]' : 'left-1/2'
+                  )}
+                >
+                  {foto.esporte}
+                </span>
+              </div>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* 02 · CALENDÁRIO & VITRINE INTERATIVA DE TORNEIOS */}
+      {torneioDestaque && (
+        <DestaqueSemana torneio={torneioDestaque} hoje={hojeSaoPaulo()} isDark={isDark} />
+      )}
+
       <main
         id="torneios"
         className={cn(
-          'scroll-mt-14 py-12 sm:py-16',
+          'scroll-mt-14 py-6 sm:py-10',
           isDark ? 'bg-[#0A0A0A] text-[#F8F7F4]' : 'bg-[#F8F9FA] text-[#111111]'
         )}
       >
-        <div className="mx-auto max-w-7xl space-y-7 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-7xl space-y-3 px-4 sm:space-y-4 sm:px-6 lg:px-8">
           {/* Cabeçalho da Seção 02 */}
           <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
             <div>
-              <span className="inline-flex items-center gap-2 font-mono text-xs font-semibold tracking-[0.22em] text-[#A3E635] uppercase sm:text-sm">
-                02 · Calendário & Vitrine Interativa
-              </span>
-              <h2 className="mt-2.5 text-3xl font-bold tracking-[-0.025em] text-[#F8F7F4] sm:text-5xl">
-                Torneios com inscrições abertas
+              <h2
+                className={cn(
+                  'mt-1.5 text-2xl font-bold tracking-[-0.025em] sm:text-4xl',
+                  isDark ? 'text-[#F8F7F4]' : 'text-[#10231B]'
+                )}
+              >
+                Torneios
               </h2>
-              <p className="mt-2.5 max-w-2xl text-base leading-relaxed text-[#A1A1AA] sm:text-lg">
+              <p
+                className={cn(
+                  'mt-1.5 max-w-2xl text-sm leading-relaxed sm:text-base',
+                  isDark ? 'text-[#A1A1AA]' : 'text-[#4C5F55]'
+                )}
+              >
                 Calendário público atualizado diariamente. Busque pelo nome do torneio, cidade ou
                 estado, chame sua dupla no WhatsApp e acesse a inscrição oficial.
               </p>
@@ -726,7 +1086,9 @@ export default function HomePage() {
                     'inline-flex h-11 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition-all cursor-pointer',
                     periodoFiltro === 'proximos_7'
                       ? 'border-[#A3E635] bg-[#A3E635]/15 text-[#A3E635]'
-                      : 'border-white/12 bg-[#18181B] text-[#F8F7F4] hover:border-white/25'
+                      : isDark
+                        ? 'border-white/12 bg-[#18181B] text-[#F8F7F4] hover:border-white/25'
+                        : 'border-[#10231B]/15 bg-white text-[#10231B] hover:border-[#10231B]/30'
                   )}
                 >
                   <Flame className="h-4 w-4 text-[#A3E635]" />
@@ -734,7 +1096,14 @@ export default function HomePage() {
                 </button>
               )}
 
-              <div className="inline-flex rounded-xl border border-white/12 bg-[#18181B] p-1">
+              <div
+                className={cn(
+                  'inline-flex rounded-xl border p-1',
+                  isDark
+                    ? 'border-white/12 bg-[#18181B]'
+                    : 'border-[#10231B]/15 bg-white'
+                )}
+              >
                 <button
                   type="button"
                   onClick={() => setVisualizacao('grid')}
@@ -742,7 +1111,9 @@ export default function HomePage() {
                     'inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors cursor-pointer',
                     visualizacao === 'grid'
                       ? 'bg-[#A3E635] text-[#0A0A0A]'
-                      : 'text-[#A1A1AA] hover:text-[#F8F7F4]'
+                      : isDark
+                        ? 'text-[#A1A1AA] hover:text-[#F8F7F4]'
+                        : 'text-[#4C5F55] hover:text-[#10231B]'
                   )}
                 >
                   <LayoutGrid className="h-4 w-4" />
@@ -755,7 +1126,9 @@ export default function HomePage() {
                     'inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors cursor-pointer',
                     visualizacao === 'calendario'
                       ? 'bg-[#A3E635] text-[#0A0A0A]'
-                      : 'text-[#A1A1AA] hover:text-[#F8F7F4]'
+                      : isDark
+                        ? 'text-[#A1A1AA] hover:text-[#F8F7F4]'
+                        : 'text-[#4C5F55] hover:text-[#10231B]'
                   )}
                 >
                   <CalendarDays className="h-4 w-4" />
@@ -765,8 +1138,8 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* 4 Seletores Compactos de Modalidade */}
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
+          {/* Chips compactos de modalidade com contadores (direção B) */}
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {ESPORTES.map((esp) => {
               const active = esporteFiltro === esp;
               const estilo = ESPORTE_ESTILOS[esp];
@@ -776,23 +1149,41 @@ export default function HomePage() {
                   key={esp}
                   type="button"
                   onClick={() => setEsporteFiltro(active ? 'Todos' : esp)}
+                  aria-pressed={active}
                   className={cn(
-                    'group flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left transition-all duration-200 cursor-pointer',
+                    'group flex min-h-[44px] items-center justify-between gap-1.5 rounded-xl border px-2.5 py-2 text-left transition-all duration-200 cursor-pointer sm:gap-2 sm:px-3',
                     active
-                      ? 'border-[#A3E635] bg-[#A3E635]/15'
-                      : 'border-white/10 bg-[#18181B] hover:border-white/25'
+                      ? 'border-[#A3E635] bg-[#A3E635]/15 shadow-[0_0_0_1px_rgba(163,230,53,0.35)]'
+                      : isDark
+                        ? 'border-white/10 bg-[#18181B] hover:border-[#A3E635]/50'
+                        : 'border-[#10231B]/12 bg-white hover:border-[#3E7C0F]/50'
                   )}
                 >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', estilo.dot)} />
-                    <span className="truncate font-display text-sm font-bold tracking-tight text-[#F8F7F4] sm:text-base">
-                      {esp}
-                    </span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 sm:gap-2">
+                      <span
+                        className={cn('h-2 w-2 shrink-0 rounded-full sm:h-2.5 sm:w-2.5', estilo.dot)}
+                      />
+                      <span
+                        className={cn(
+                          'font-display text-[13px] font-bold tracking-tight whitespace-nowrap sm:text-base',
+                          isDark ? 'text-[#F8F7F4]' : 'text-[#10231B]'
+                        )}
+                      >
+                        {esp}
+                      </span>
+                    </div>
                   </div>
                   <span
                     className={cn(
-                      'shrink-0 font-mono text-xs font-semibold',
-                      active ? 'text-[#A3E635]' : 'text-[#A1A1AA]'
+                      'shrink-0 font-display text-base font-bold tabular-nums sm:text-xl',
+                      active
+                        ? isDark
+                          ? 'text-[#A3E635]'
+                          : 'text-[#3E7C0F]'
+                        : isDark
+                          ? 'text-[#F8F7F4]'
+                          : 'text-[#10231B]'
                     )}
                   >
                     {loading ? '--' : count}
@@ -805,48 +1196,55 @@ export default function HomePage() {
           {/* Barra de Busca Editorial & Enxuta */}
           <form
             onSubmit={handleSearchSubmit}
-            className="space-y-2.5 rounded-2xl border border-white/12 bg-[#18181B] p-3.5 shadow-xl shadow-black/30 sm:p-4"
+            className="space-y-1.5 rounded-xl border border-white/12 bg-[#18181B] p-2 shadow-lg shadow-black/25 sm:space-y-2 sm:p-3"
           >
             {/* Linha 1: Estado (SP primeiro e padrão) -> Região/Cidade -> Nome do torneio -> Buscar */}
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-stretch">
-              <div className="rounded-xl border border-white/12 bg-[#0A0A0A]/80 px-4 py-3 transition-colors focus-within:border-[#A3E635]/70 md:col-span-3">
+            <div className="grid grid-cols-1 gap-1.5 sm:gap-2 md:grid-cols-12 md:items-stretch">
+              <div className="rounded-lg border border-white/12 bg-[#0A0A0A]/80 px-3 py-1.5 transition-colors sm:py-2 focus-within:border-[#A3E635]/70 md:col-span-3">
                 <label
                   htmlFor="filtro-estado"
-                  className="block font-mono text-xs font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]"
+                  className="block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]"
                 >
                   Estado
                 </label>
-                <div className="relative mt-1 flex items-center">
+                <div className="relative mt-0.5 flex items-center">
                   <select
                     id="filtro-estado"
                     name="estado"
                     aria-label="Filtrar por estado"
                     value={estadoFiltro}
                     onChange={(e) => handleSelecionarEstado(e.target.value)}
-                    className="w-full appearance-none bg-transparent pr-6 text-base font-medium text-[#F8F7F4] focus:outline-none cursor-pointer [&>option]:bg-[#18181B] [&>option]:text-[#F8F7F4]"
+                    className="w-full appearance-none bg-transparent pr-6 text-sm font-medium text-[#F8F7F4] focus:outline-none cursor-pointer [&>option]:bg-[#18181B] [&>option]:text-[#F8F7F4]"
                   >
-                    <option value="SP">SP — São Paulo</option>
-                    <option value="">Todos os estados</option>
-                    {metricas.estadosLista
-                      .filter((uf) => uf.toUpperCase() !== ESTADO_PADRAO)
-                      .map((uf) => {
-                        const nomeEst = NOME_ESTADO_POR_UF.get(uf.toUpperCase());
-                        return (
-                          <option key={uf} value={uf}>
-                            {nomeEst ? `${uf} — ${nomeEst}` : uf}
-                          </option>
-                        );
-                      })}
+                    <option value="SP">
+                      SP — São Paulo ({metricas.porEstado.SP ?? 0})
+                    </option>
+                    <option value="">
+                      Todos os estados (
+                      {Object.values(metricas.porEstado).reduce((a, b) => a + b, 0)})
+                    </option>
+                    {ESTADOS_BRASIL.filter((e) => e.uf !== ESTADO_PADRAO).map((e) => {
+                      const totalEstado = metricas.porEstado[e.uf] ?? 0;
+                      return (
+                        <option
+                          key={e.uf}
+                          value={e.uf}
+                          disabled={totalEstado === 0 && estadoFiltro !== e.uf}
+                        >
+                          {e.uf} — {e.nome} ({totalEstado})
+                        </option>
+                      );
+                    })}
                   </select>
                   <ChevronDown className="pointer-events-none absolute right-0 h-4 w-4 text-[#A3E635]" />
                 </div>
               </div>
 
               {estadoFiltro === ESTADO_PADRAO ? (
-                <div className="rounded-xl border border-white/12 bg-[#0A0A0A]/80 px-4 py-3 transition-colors focus-within:border-[#A3E635]/70 md:col-span-3">
+                <div className="rounded-lg border border-white/12 bg-[#0A0A0A]/80 px-3 py-1.5 transition-colors sm:py-2 focus-within:border-[#A3E635]/70 md:col-span-3">
                   <label
                     htmlFor="filtro-regiao-sp"
-                    className="block font-mono text-xs font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]"
+                    className="block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]"
                   >
                     Cidade / Região (SP)
                   </label>
@@ -856,10 +1254,10 @@ export default function HomePage() {
                       id="filtro-regiao-sp"
                       aria-label="Região de São Paulo"
                       value={regiaoFiltro}
-                      onChange={(e) => setRegiaoFiltro(e.target.value as RegiaoSP)}
-                      className="w-full appearance-none bg-transparent pr-6 text-base font-medium text-[#F8F7F4] focus:outline-none cursor-pointer [&>option]:bg-[#18181B] [&>option]:text-[#F8F7F4]"
+                      onChange={(e) => setRegiaoFiltro(e.target.value as RegiaoSPFiltro)}
+                      className="w-full appearance-none bg-transparent pr-6 text-sm font-medium text-[#F8F7F4] focus:outline-none cursor-pointer [&>option]:bg-[#18181B] [&>option]:text-[#F8F7F4]"
                     >
-                      <option value="">Todas (Capital, Litoral e Interior)</option>
+                      <option value="">Todas as regiões de SP</option>
                       {REGIOES_SP.map((reg) => (
                         <option key={reg.id} value={reg.id}>
                           {reg.label}
@@ -870,14 +1268,14 @@ export default function HomePage() {
                   </div>
                 </div>
               ) : (
-                <div className="rounded-xl border border-white/12 bg-[#0A0A0A]/80 px-4 py-3 transition-colors focus-within:border-[#A3E635]/70 md:col-span-3">
+                <div className="rounded-lg border border-white/12 bg-[#0A0A0A]/80 px-3 py-1.5 transition-colors sm:py-2 focus-within:border-[#A3E635]/70 md:col-span-3">
                   <label
                     htmlFor="busca-onde"
-                    className="block font-mono text-xs font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]"
+                    className="block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]"
                   >
                     Cidade
                   </label>
-                  <div className="mt-1 flex items-center gap-2">
+                  <div className="mt-0.5 flex items-center gap-2">
                     <MapPin className="h-4 w-4 shrink-0 text-[#A3E635]" />
                     <input
                       id="busca-onde"
@@ -886,7 +1284,7 @@ export default function HomePage() {
                       value={ondeFiltro}
                       onChange={(e) => setOndeFiltro(e.target.value)}
                       placeholder="Digite uma cidade..."
-                      className="w-full min-w-0 bg-transparent text-base font-medium text-[#F8F7F4] placeholder:font-normal placeholder:text-white/40 focus:outline-none"
+                      className="w-full min-w-0 bg-transparent text-sm font-medium text-[#F8F7F4] placeholder:font-normal placeholder:text-white/40 focus:outline-none"
                     />
                     {ondeFiltro && (
                       <button
@@ -907,14 +1305,14 @@ export default function HomePage() {
                 </div>
               )}
 
-              <div className="rounded-xl border border-white/12 bg-[#0A0A0A]/80 px-4 py-3 transition-colors focus-within:border-[#A3E635]/70 md:col-span-4">
+              <div className="rounded-lg border border-white/12 bg-[#0A0A0A]/80 px-3 py-1.5 transition-colors sm:py-2 focus-within:border-[#A3E635]/70 md:col-span-4">
                 <label
                   htmlFor="busca-nome"
-                  className="block font-mono text-xs font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]"
+                  className="block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]"
                 >
                   Torneio ou arena
                 </label>
-                <div className="mt-1 flex items-center gap-2">
+                <div className="mt-0.5 flex items-center gap-2">
                   <Search className="h-4 w-4 shrink-0 text-[#A3E635]" />
                   <input
                     id="busca-nome"
@@ -922,7 +1320,7 @@ export default function HomePage() {
                     value={nomeFiltro}
                     onChange={(e) => setNomeFiltro(e.target.value)}
                     placeholder="Buscar por nome, open ou clube..."
-                    className="w-full min-w-0 bg-transparent text-base font-medium text-[#F8F7F4] placeholder:font-normal placeholder:text-white/40 focus:outline-none"
+                    className="w-full min-w-0 bg-transparent text-sm font-medium text-[#F8F7F4] placeholder:font-normal placeholder:text-white/40 focus:outline-none"
                   />
                   {nomeFiltro && (
                     <button
@@ -942,7 +1340,7 @@ export default function HomePage() {
                   type="submit"
                   variant="lime"
                   size="lg"
-                  className="h-full min-h-[54px] w-full rounded-xl bg-[#A3E635] text-base font-bold text-[#0A0A0A] hover:bg-[#84CC16]"
+                  className="h-full min-h-[44px] w-full rounded-lg bg-[#A3E635] text-sm font-bold text-[#0A0A0A] hover:bg-[#84CC16]"
                 >
                   <Search className="h-4 w-4" />
                   Buscar
@@ -950,79 +1348,133 @@ export default function HomePage() {
               </div>
             </div>
 
-            {/* Botão expansível "+ Filtros avançados" */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5">
-              <button
-                type="button"
-                onClick={() => setFiltrosAvancadosAberto((prev) => !prev)}
-                aria-expanded={filtrosAvancadosAberto}
-                className={cn(
-                  'inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer',
-                  qtdFiltrosAvancadosAtivos > 0 || filtrosAvancadosAberto
-                    ? 'border-[#A3E635]/50 bg-[#A3E635]/12 text-[#A3E635]'
-                    : 'border-white/12 bg-[#0A0A0A]/60 text-[#D4D4D8] hover:border-white/25 hover:text-white'
-                )}
-              >
-                <span>{filtrosAvancadosAberto ? '− Ocultar filtros avançados' : '+ Filtros avançados'}</span>
-                {qtdFiltrosAvancadosAtivos > 0 && (
-                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#A3E635] px-1.5 font-mono text-[11px] font-bold text-[#0A0A0A]">
-                    {qtdFiltrosAvancadosAtivos}
-                  </span>
-                )}
-              </button>
-
-              {temFiltrosAtivos && (
-                <button
-                  type="button"
-                  onClick={limparFiltros}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#A1A1AA] transition-colors hover:text-[#A3E635] cursor-pointer"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  Limpar filtros
-                </button>
-              )}
-            </div>
-
-            {filtrosAvancadosAberto && (
-              <div className="space-y-3 border-t border-white/10 pt-3 animate-in fade-in duration-200">
-                {estadoFiltro === ESTADO_PADRAO && regiaoFiltro === 'capital' && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
-                      Zona de SP:
-                    </span>
-                    {ZONAS_SP.map((zona) => {
-                      const ativo = zonaSpFiltro === zona;
-                      return (
-                        <button
-                          key={zona}
-                          type="button"
-                          onClick={() => setZonaSpFiltro(zona)}
+            {estadoFiltro === ESTADO_PADRAO && (
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-white/10 pt-2">
+                <span className="mr-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                  SP:
+                </span>
+                  <button
+                    type="button"
+                    aria-pressed={!regiaoFiltro}
+                    onClick={() => setRegiaoFiltro('')}
+                    className={cn(
+                      'inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold transition-colors cursor-pointer sm:min-h-[34px] sm:px-3',
+                      !regiaoFiltro
+                        ? 'border-[#A3E635] bg-[#A3E635] text-[#0A0A0A]'
+                        : 'border-white/12 bg-[#0A0A0A]/60 text-[#D4D4D8] hover:border-[#A3E635]/60'
+                    )}
+                  >
+                    Todo o estado
+                  </button>
+                  {REGIOES_SP.map((reg) => {
+                    const ativo = regiaoFiltro === reg.id;
+                    return (
+                      <button
+                        key={reg.id}
+                        type="button"
+                        aria-pressed={ativo}
+                        onClick={() => setRegiaoFiltro(ativo ? '' : reg.id)}
+                        className={cn(
+                          'inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold transition-colors cursor-pointer sm:min-h-[34px] sm:px-3',
+                          ativo
+                            ? 'border-[#A3E635] bg-[#A3E635] text-[#0A0A0A]'
+                            : 'border-white/12 bg-[#0A0A0A]/60 text-[#D4D4D8] hover:border-[#A3E635]/60'
+                        )}
+                      >
+                        {reg.label}
+                        <span
                           className={cn(
-                            'rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer',
-                            ativo
-                              ? 'border-[#A3E635] bg-[#A3E635] text-[#0A0A0A]'
-                              : 'border-white/12 bg-[#0A0A0A]/60 text-[#D4D4D8] hover:border-white/25'
+                            'rounded-full px-1.5 py-px font-mono text-[11px] font-bold tabular-nums',
+                            ativo ? 'bg-black/15 text-[#0A0A0A]' : 'bg-white/10 text-[#A3E635]'
                           )}
                         >
-                          {zona}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                          {loading ? '--' : metricas.porRegiaoSP[reg.id]}
+                        </span>
+                      </button>
+                    );
+                  })}
+              </div>
+            )}
 
-                {/* Linha 2: Filtros Avançados (Data/período, Categoria, Formato) distribuídos uniformemente */}
-                <div
+            {estadoFiltro === ESTADO_PADRAO && regiaoFiltro === 'capital' && (
+              <div className="border-t border-white/10 pt-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                <span className="mr-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                  Zona:
+                </span>
+                {ZONAS_SP.map((zona) => {
+                  const ativo = zonaSpFiltro === zona;
+                  return (
+                    <button
+                      key={zona}
+                      type="button"
+                      aria-pressed={ativo}
+                      onClick={() => setZonaSpFiltro(zona)}
+                      className={cn(
+                        'inline-flex min-h-[32px] items-center rounded-full border px-2.5 text-xs font-semibold transition-colors cursor-pointer',
+                        ativo
+                          ? 'border-[#A3E635] bg-[#A3E635] text-[#0A0A0A]'
+                          : 'border-white/12 bg-[#0A0A0A]/60 text-[#D4D4D8] hover:border-[#A3E635]/60'
+                      )}
+                    >
+                      {zona}
+                    </button>
+                  );
+                })}
+                </div>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-[#A1A1AA]">
+                  A zona usa o bairro/endereço da arena quando informado. Torneios da Capital
+                  sem bairro aparecem em “Todas as zonas”.
+                </p>
+              </div>
+            )}
+
+            {/* Botão do filtro avançado: todas as opções extras ficam aqui dentro */}
+            <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-2">
+              <button
+                type="button"
+                aria-expanded={filtroAvancadoAberto}
+                aria-controls="painel-filtro-avancado"
+                onClick={() => setFiltroAvancadoAberto((v) => !v)}
+                className={cn(
+                  'inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold transition-colors cursor-pointer',
+                  filtroAvancadoAberto || filtrosAvancadosAtivos > 0
+                    ? 'border-[#A3E635] bg-[#A3E635]/15 text-[#A3E635]'
+                    : 'border-white/15 bg-[#0A0A0A]/60 text-[#F8F7F4] hover:border-[#A3E635]/60'
+                )}
+              >
+                <SlidersHorizontal className="h-4 w-4" />
+                Filtro avançado
+                {filtrosAvancadosAtivos > 0 && (
+                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#A3E635] px-1 font-mono text-[11px] font-bold text-[#0A0A0A]">
+                    {filtrosAvancadosAtivos}
+                  </span>
+                )}
+                <ChevronDown
                   className={cn(
-                    'grid grid-cols-1 gap-2.5',
-                    periodoFiltro === 'personalizado'
-                      ? 'sm:grid-cols-2 lg:grid-cols-5'
-                      : 'sm:grid-cols-3'
+                    'h-4 w-4 transition-transform duration-200',
+                    filtroAvancadoAberto && 'rotate-180'
                   )}
-                >
+                />
+              </button>
+              <p className="text-xs text-[#A1A1AA]">
+                {filtrosAvancadosAtivos > 0
+                  ? `${filtrosAvancadosAtivos} ${filtrosAvancadosAtivos === 1 ? 'filtro avançado ativo' : 'filtros avançados ativos'}`
+                  : 'Categoria, data personalizada e formato'}
+              </p>
+            </div>
+
+            {filtroAvancadoAberto && (
+            <div
+              id="painel-filtro-avancado"
+              className="grid grid-cols-1 gap-2.5 rounded-xl border border-[#A3E635]/25 bg-[#0A0A0A]/45 p-3 sm:grid-cols-2 lg:grid-cols-3"
+            >
               <div className="relative">
-                <label htmlFor="busca-quando" className="sr-only">
-                  Quando
+                <label
+                  htmlFor="busca-quando"
+                  className="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]"
+                >
+                  Data / período
                 </label>
                 <select
                   id="busca-quando"
@@ -1035,7 +1487,7 @@ export default function HomePage() {
                       setDataAte('');
                     }
                   }}
-                  className="h-11 w-full appearance-none rounded-xl border border-white/10 bg-[#0A0A0A]/55 pr-9 pl-3.5 text-sm font-medium text-[#F8F7F4] transition-colors focus:border-[#A3E635] focus:outline-none cursor-pointer [&>option]:bg-[#18181B]"
+                  className="h-10 w-full appearance-none rounded-lg border border-white/10 bg-[#0A0A0A]/55 pr-9 pl-3.5 text-sm font-medium text-[#F8F7F4] transition-colors focus:border-[#A3E635] focus:outline-none cursor-pointer [&>option]:bg-[#18181B]"
                 >
                   <option value="todos">Qualquer data</option>
                   <option value="fim_de_semana">Este Fim de Semana</option>
@@ -1044,12 +1496,12 @@ export default function HomePage() {
                   <option value="proximo_mes">Próximo Mês</option>
                   <option value="personalizado">Personalizado (escolher datas)</option>
                 </select>
-                <ChevronDown className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-[#A3E635]" />
+                <ChevronDown className="pointer-events-none absolute right-3 bottom-3 h-4 w-4 text-[#A3E635]" />
               </div>
 
               {periodoFiltro === 'personalizado' && (
                 <>
-                  <div className="flex h-11 items-center gap-2 rounded-xl border border-[#A3E635]/35 bg-[#0A0A0A]/75 px-3.5">
+                  <div className="flex h-10 items-center gap-2 self-end rounded-lg border border-[#A3E635]/35 bg-[#0A0A0A]/75 px-3.5">
                     <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#A3E635]">
                       De
                     </span>
@@ -1057,6 +1509,7 @@ export default function HomePage() {
                       id="busca-data-de"
                       type="date"
                       aria-label="Data inicial"
+                      min={hojeSaoPauloISO()}
                       value={dataDe}
                       onChange={(e) => {
                         const novaDe = e.target.value;
@@ -1079,7 +1532,7 @@ export default function HomePage() {
                     )}
                   </div>
 
-                  <div className="flex h-11 items-center gap-2 rounded-xl border border-[#A3E635]/35 bg-[#0A0A0A]/75 px-3.5">
+                  <div className="flex h-10 items-center gap-2 self-end rounded-lg border border-[#A3E635]/35 bg-[#0A0A0A]/75 px-3.5">
                     <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#A3E635]">
                       Até
                     </span>
@@ -1087,7 +1540,7 @@ export default function HomePage() {
                       id="busca-data-ate"
                       type="date"
                       aria-label="Data final"
-                      min={dataDe || undefined}
+                      min={dataDe || hojeSaoPauloISO()}
                       value={dataAte}
                       onChange={(e) => setDataAte(e.target.value)}
                       className="w-full min-w-0 bg-transparent text-sm font-medium text-[#F8F7F4] [color-scheme:dark] focus:outline-none"
@@ -1106,55 +1559,90 @@ export default function HomePage() {
                 </>
               )}
 
-              <div className="relative">
-                <label htmlFor="busca-categoria" className="sr-only">
-                  Categoria
-                </label>
-                <select
-                  id="busca-categoria"
-                  value={categoriaFiltro}
-                  onChange={(e) => setCategoriaFiltro(e.target.value)}
-                  className="h-11 w-full appearance-none rounded-xl border border-white/10 bg-[#0A0A0A]/55 pr-9 pl-3.5 text-sm font-medium text-[#F8F7F4] transition-colors focus:border-[#A3E635] focus:outline-none cursor-pointer [&>option]:bg-[#18181B]"
-                >
-                  <option value="">Todas as categorias</option>
-                  {CATEGORIAS_BUSCA.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat.length === 1 ? `Cat. ${cat}` : cat}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-[#A3E635]" />
-              </div>
+              <fieldset>
+                <legend className="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]">
+                  Categoria (pode marcar várias)
+                </legend>
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {CATEGORIAS_BUSCA.map((cat) => {
+                    const ativo = categoriasFiltro.includes(cat);
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        aria-pressed={ativo}
+                        onClick={() =>
+                          setCategoriasFiltro((lista) =>
+                            lista.includes(cat) ? lista.filter((c) => c !== cat) : [...lista, cat]
+                          )
+                        }
+                        className={cn(
+                          'inline-flex min-h-[34px] items-center rounded-full border px-3 text-xs font-semibold transition-colors cursor-pointer',
+                          ativo
+                            ? 'border-[#A3E635] bg-[#A3E635] text-[#0A0A0A]'
+                            : 'border-white/12 bg-[#0A0A0A]/60 text-[#D4D4D8] hover:border-[#A3E635]/60'
+                        )}
+                      >
+                        {cat.length === 1 ? `Cat. ${cat}` : cat}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
 
-              <div className="relative">
-                <label htmlFor="busca-formato" className="sr-only">
-                  Formato do torneio
-                </label>
-                <select
-                  id="busca-formato"
-                  value={formatoFiltro}
-                  onChange={(e) => setFormatoFiltro(e.target.value)}
-                  className="h-11 w-full appearance-none rounded-xl border border-white/10 bg-[#0A0A0A]/55 pr-9 pl-3.5 text-sm font-medium text-[#F8F7F4] transition-colors focus:border-[#A3E635] focus:outline-none cursor-pointer [&>option]:bg-[#18181B]"
-                >
-                  {FORMATOS_TORNEIO.map((fmt) => (
-                    <option key={fmt} value={fmt}>
-                      {fmt === 'Todos' ? 'Todos os formatos' : fmt}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-[#A3E635]" />
-              </div>
+              <fieldset>
+                <legend className="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]">
+                  Formato (pode marcar vários)
+                </legend>
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {FORMATOS_TORNEIO.filter((fmt) => fmt !== 'Todos').map((fmt) => {
+                    const ativo = formatosFiltro.includes(fmt);
+                    return (
+                      <button
+                        key={fmt}
+                        type="button"
+                        aria-pressed={ativo}
+                        onClick={() =>
+                          setFormatosFiltro((lista) =>
+                            lista.includes(fmt) ? lista.filter((f) => f !== fmt) : [...lista, fmt]
+                          )
+                        }
+                        className={cn(
+                          'inline-flex min-h-[34px] items-center rounded-full border px-3 text-xs font-semibold transition-colors cursor-pointer',
+                          ativo
+                            ? 'border-[#A3E635] bg-[#A3E635] text-[#0A0A0A]'
+                            : 'border-white/12 bg-[#0A0A0A]/60 text-[#D4D4D8] hover:border-[#A3E635]/60'
+                        )}
+                      >
+                        {fmt}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+
             </div>
-              </div>
             )}
 
           </form>
 
           {/* Lugares já procurados (só aparece após o usuário buscar algum lugar/estado — nenhum estado pré-exposto) */}
-          <div id="resultados-torneios" className="space-y-3">
+          <div id="resultados-torneios" className="space-y-2.5">
             {lugaresProcurados.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-[#18181B]/70 px-4 py-3">
-                <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#A1A1AA]">
+              <div
+                className={cn(
+                  'flex flex-wrap items-center gap-1.5 rounded-xl border px-3 py-2',
+                  isDark
+                    ? 'border-white/10 bg-[#18181B]/70'
+                    : 'border-[#10231B]/12 bg-white/80'
+                )}
+              >
+                <span
+                  className={cn(
+                    'inline-flex items-center gap-1.5 text-xs font-semibold',
+                    isDark ? 'text-[#A1A1AA]' : 'text-[#4C5F55]'
+                  )}
+                >
                   <History className="h-4 w-4 text-[#A3E635]" />
                   Lugares procurados:
                 </span>
@@ -1178,13 +1666,15 @@ export default function HomePage() {
                           'inline-flex items-center rounded-full border text-sm font-medium transition-all',
                           ativo
                             ? 'border-[#A3E635] bg-[#A3E635]/15 text-[#A3E635]'
-                            : 'border-white/12 bg-[#0A0A0A]/80 text-[#E4E4E7] hover:border-white/30'
+                            : isDark
+                              ? 'border-white/12 bg-[#0A0A0A]/80 text-[#E4E4E7] hover:border-white/30'
+                              : 'border-[#10231B]/15 bg-[#EDF2E9] text-[#10231B] hover:border-[#10231B]/30'
                         )}
                       >
                         <button
                           type="button"
                           onClick={() => aplicarLugarProcurado(lugar)}
-                          className="inline-flex items-center gap-1.5 py-1.5 pr-1.5 pl-3.5 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 py-1 pr-1 pl-3 cursor-pointer"
                         >
                           <MapPin className="h-3.5 w-3.5 text-[#A3E635]" />
                           {lugar.label}
@@ -1193,7 +1683,12 @@ export default function HomePage() {
                           type="button"
                           onClick={() => removerLugarProcurado(lugar.id)}
                           aria-label={`Remover ${lugar.label} dos lugares procurados`}
-                          className="rounded-full p-1.5 text-[#A1A1AA] transition-colors hover:text-[#F8F7F4] cursor-pointer"
+                          className={cn(
+                            'rounded-full p-1.5 transition-colors cursor-pointer',
+                            isDark
+                              ? 'text-[#A1A1AA] hover:text-[#F8F7F4]'
+                              : 'text-[#5F7166] hover:text-[#10231B]'
+                          )}
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>
@@ -1205,7 +1700,12 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={limparHistoricoLugares}
-                  className="ml-auto text-xs font-medium text-[#A1A1AA] transition-colors hover:text-[#F8F7F4] cursor-pointer"
+                  className={cn(
+                    'ml-auto text-xs font-medium transition-colors cursor-pointer',
+                    isDark
+                      ? 'text-[#A1A1AA] hover:text-[#F8F7F4]'
+                      : 'text-[#4C5F55] hover:text-[#10231B]'
+                  )}
                 >
                   Limpar histórico
                 </button>
@@ -1216,9 +1716,19 @@ export default function HomePage() {
             {!loading && !loadError && (
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-medium text-[#A1A1AA] sm:text-base">
+                  <p
+                    className={cn(
+                      'text-sm font-medium sm:text-base',
+                      isDark ? 'text-[#A1A1AA]' : 'text-[#4C5F55]'
+                    )}
+                  >
                     Mostrando{' '}
-                    <strong className="font-semibold text-[#F8F7F4]">
+                    <strong
+                      className={cn(
+                        'font-semibold',
+                        isDark ? 'text-[#F8F7F4]' : 'text-[#10231B]'
+                      )}
+                    >
                       {torneiosFiltrados.length}
                     </strong>{' '}
                     {torneiosFiltrados.length === 1 ? 'torneio' : 'torneios'}
@@ -1230,16 +1740,6 @@ export default function HomePage() {
                         ? ` em ${estadoFiltro}`
                         : ' em todo o Brasil'}
                   </p>
-                  {plataformaFiltro && (
-                    <button
-                      type="button"
-                      onClick={() => setPlataformaFiltro('')}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[#A3E635]/40 bg-[#A3E635]/12 px-3 py-1 text-xs font-semibold text-[#A3E635] hover:bg-[#A3E635]/20 cursor-pointer"
-                    >
-                      Via {plataformaFiltro}
-                      <X className="h-3 w-3" />
-                    </button>
-                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -1247,7 +1747,12 @@ export default function HomePage() {
                     <button
                       type="button"
                       onClick={() => handleSelecionarEstado('')}
-                      className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/12 bg-white/5 px-3.5 text-xs font-semibold text-[#D4D4D8] transition-colors hover:border-white/25 hover:text-[#F8F7F4] cursor-pointer"
+                      className={cn(
+                        'inline-flex h-10 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition-colors cursor-pointer',
+                        isDark
+                          ? 'border-white/12 bg-white/5 text-[#D4D4D8] hover:border-white/25 hover:text-[#F8F7F4]'
+                          : 'border-[#10231B]/18 bg-white text-[#10231B] hover:border-[#10231B]/35'
+                      )}
                     >
                       Ver todo o Brasil
                     </button>
@@ -1256,7 +1761,12 @@ export default function HomePage() {
                     <button
                       type="button"
                       onClick={limparFiltros}
-                      className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/15 bg-white/6 px-4 text-sm font-semibold text-[#A3E635] transition-colors hover:bg-white/12 cursor-pointer"
+                      className={cn(
+                        'inline-flex h-10 items-center gap-1.5 rounded-xl border px-4 text-sm font-semibold transition-colors cursor-pointer',
+                        isDark
+                          ? 'border-white/15 bg-white/6 text-[#A3E635] hover:bg-white/12'
+                          : 'border-[#3E7C0F]/35 bg-[#A3E635]/20 text-[#2F5D0B] hover:bg-[#A3E635]/30'
+                      )}
                     >
                       <RotateCcw className="h-4 w-4" />
                       Limpar filtros
@@ -1299,15 +1809,34 @@ export default function HomePage() {
               ))}
             </div>
           ) : torneiosFiltrados.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-white/15 bg-[#18181B]/70 px-6 py-14 text-center">
+            <div
+              className={cn(
+                'flex flex-col items-center justify-center rounded-3xl border border-dashed px-6 py-14 text-center',
+                isDark
+                  ? 'border-white/15 bg-[#18181B]/70'
+                  : 'border-[#10231B]/20 bg-white/80'
+              )}
+            >
               <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/6 text-[#A3E635]">
                 <Calendar className="h-6 w-6" />
               </div>
-              <h3 className="text-lg font-bold text-[#F8F7F4]">
+              <h3
+                className={cn(
+                  'text-lg font-bold',
+                  isDark ? 'text-[#F8F7F4]' : 'text-[#10231B]'
+                )}
+              >
                 Nenhum torneio encontrado no calendário com esses filtros
               </h3>
-              <p className="mt-1 max-w-lg text-sm text-[#A1A1AA]">
-                Tente ajustar os filtros de busca ou limpe os filtros para ver todas as etapas abertas.
+              <p
+                className={cn(
+                  'mt-1 max-w-lg text-sm',
+                  isDark ? 'text-[#A1A1AA]' : 'text-[#4C5F55]'
+                )}
+              >
+                Tente ajustar os filtros de busca ou limpe os filtros para ver todas as etapas
+                abertas. Só mostramos torneios de hoje em diante — os que já passaram não
+                aparecem no site.
               </p>
               <div className="mt-5 flex flex-wrap justify-center gap-2.5">
                 {temFiltrosAtivos && (
@@ -1315,7 +1844,11 @@ export default function HomePage() {
                     type="button"
                     variant="outline"
                     onClick={limparFiltros}
-                    className="border-white/18 bg-white/5 text-[#F8F7F4] hover:bg-white/12 hover:text-[#F8F7F4]"
+                    className={cn(
+                      isDark
+                        ? 'border-white/18 bg-white/5 text-[#F8F7F4] hover:bg-white/12 hover:text-[#F8F7F4]'
+                        : 'border-[#10231B]/20 bg-white text-[#10231B] hover:bg-[#EDF2E9] hover:text-[#10231B]'
+                    )}
                   >
                     <RotateCcw className="h-4 w-4" />
                     Limpar filtros
@@ -1324,7 +1857,11 @@ export default function HomePage() {
                 <a href="#alertas">
                   <Button
                     variant="outline"
-                    className="border-white/18 bg-white/5 text-[#F8F7F4] hover:bg-white/12 hover:text-[#F8F7F4]"
+                    className={cn(
+                      isDark
+                        ? 'border-white/18 bg-white/5 text-[#F8F7F4] hover:bg-white/12 hover:text-[#F8F7F4]'
+                        : 'border-[#10231B]/20 bg-white text-[#10231B] hover:bg-[#EDF2E9] hover:text-[#10231B]'
+                    )}
                   >
                     <Bell className="h-4 w-4 text-[#A3E635]" />
                     Ativar alerta de vagas
@@ -1333,20 +1870,54 @@ export default function HomePage() {
               </div>
             </div>
           ) : visualizacao === 'grid' ? (
-            <div className="space-y-6">
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {torneiosFiltrados.slice(0, limiteCards).map((torneio) => (
-                  <TorneioCard
-                    key={torneio.id}
-                    torneio={torneio}
-                    onQuickView={(t) => setTorneioAtivo(t)}
-                    onRequestUpdate={abrirCorrecaoTorneio}
-                    isDark={isDark}
-                  />
-                ))}
-              </div>
+            <div className="space-y-8">
+              {gruposPorData.map((grupo) => (
+                <section key={grupo.chave} aria-label={`Torneios em ${grupo.rotulo}`}>
+                  <div className="mb-3.5 flex items-center gap-3">
+                    <span
+                      className={cn(
+                        'inline-flex items-center gap-2 rounded-full px-4 py-1.5 font-display text-sm font-bold tracking-tight sm:text-base',
+                        isDark
+                          ? 'bg-[#A3E635] text-[#0A0A0A]'
+                          : 'bg-[#10231B] text-[#A3E635]'
+                      )}
+                    >
+                      <CalendarDays className="h-4 w-4" />
+                      {grupo.rotulo}
+                    </span>
+                    <span
+                      className={cn(
+                        'text-sm font-medium',
+                        isDark ? 'text-[#A1A1AA]' : 'text-[#4C5F55]'
+                      )}
+                    >
+                      {grupo.torneios.length}{' '}
+                      {grupo.torneios.length === 1 ? 'torneio' : 'torneios'}
+                    </span>
+                    <span
+                      className={cn(
+                        'h-px flex-1',
+                        isDark ? 'bg-white/10' : 'bg-[#10231B]/12'
+                      )}
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                    {grupo.torneios.map((torneio) => (
+                      <TorneioCard
+                        key={torneio.id}
+                        torneio={torneio}
+                        fotoSrc={fotosCards.get(torneio.id)}
+                        onQuickView={(t) => setTorneioAtivo(t)}
+                        onRequestUpdate={abrirCorrecaoTorneio}
+                        isDark={isDark}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ))}
 
-              {torneiosFiltrados.length > limiteCards && (
+              {torneiosFiltrados.length > totalMostrados && (
                 <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                   <Button
                     type="button"
@@ -1354,12 +1925,17 @@ export default function HomePage() {
                     onClick={() => setLimiteCards((prev) => prev + 18)}
                     className="h-11 rounded-full bg-[#A3E635] px-7 font-bold text-[#0A0A0A] hover:bg-[#84CC16]"
                   >
-                    Carregar mais torneios ({torneiosFiltrados.length - limiteCards} restantes)
+                    Carregar mais torneios ({torneiosFiltrados.length - totalMostrados} restantes)
                   </Button>
                   <button
                     type="button"
                     onClick={() => setLimiteCards(torneiosFiltrados.length)}
-                    className="inline-flex h-11 items-center rounded-full border border-white/15 bg-[#18181B] px-5 text-xs font-semibold text-[#D4D4D8] transition-colors hover:border-white/30 hover:text-[#F8F7F4] cursor-pointer"
+                    className={cn(
+                      'inline-flex h-11 items-center rounded-full border px-5 text-xs font-semibold transition-colors cursor-pointer',
+                      isDark
+                        ? 'border-white/15 bg-[#18181B] text-[#D4D4D8] hover:border-white/30 hover:text-[#F8F7F4]'
+                        : 'border-[#10231B]/18 bg-white text-[#10231B] hover:border-[#10231B]/35'
+                    )}
                   >
                     Ver todos ({torneiosFiltrados.length})
                   </button>
@@ -1375,11 +1951,7 @@ export default function HomePage() {
         </div>
       </main>
 
-      {/* 03 · O FIM DA BUSCA FRAGMENTADA + DIRETÓRIO DAS 17 PLATAFORMAS */}
-      <ComoFuncionaSection
-        contagemPorPlataforma={metricas.porPlataforma}
-        onFiltrarPlataforma={filtrarPlataformaPeloDiretorio}
-      />
+      <ComoFuncionaSection />
 
       {/* 04 · RADAR DE ALERTAS PARA ATLETAS (ARTE ATMOSFÉRICA DE FUNDO + FORMULÁRIO) */}
       <RadarAlertasSection />
@@ -1391,9 +1963,9 @@ export default function HomePage() {
       <QuemSomosSection isDark={isDark} onEnviarTorneio={abrirNovoEnvioRapido} />
 
       {/* 06 · FOOTER EDITORIAL */}
-      <footer className="relative z-10 border-t border-white/10 bg-[#0A0A0A] px-4 py-14 text-[#A1A1AA] sm:px-6 lg:px-8">
+      <footer className="tema-fixo-escuro relative z-10 border-t border-white/10 bg-[#0B1F1A] px-4 py-14 text-[#A1A1AA] sm:px-6 lg:px-8">
         <div className="mx-auto max-w-7xl">
-          <div className="grid grid-cols-1 gap-10 pb-10 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-10 pb-10 sm:grid-cols-2 lg:grid-cols-5">
             <div className="space-y-3 sm:col-span-2 lg:col-span-1">
               <Logo size="md" light />
               <p className="text-xs leading-relaxed text-[#A1A1AA]">
@@ -1461,6 +2033,13 @@ export default function HomePage() {
                   </Link>
                 </li>
               </ul>
+            </div>
+
+            <div>
+              <p className="font-mono text-[10px] font-semibold tracking-[0.2em] text-[#71717A] uppercase">
+                Institucional
+              </p>
+              <RodapeLegal />
             </div>
 
             <div>
@@ -1607,8 +2186,8 @@ export default function HomePage() {
               </div>
             )}
 
-            {torneioAtivo.descricao && (
-              <p className="mt-4 text-sm leading-relaxed text-[#D4D4D8]">{torneioAtivo.descricao}</p>
+            {limparDescricaoPublica(torneioAtivo.descricao) && (
+              <p className="mt-4 text-sm leading-relaxed text-[#D4D4D8]">{limparDescricaoPublica(torneioAtivo.descricao)}</p>
             )}
 
             {/* Assistente Gemini IA para criar convite de WhatsApp + checklist pré-etapa */}
@@ -1623,7 +2202,7 @@ export default function HomePage() {
                   onClick={() => void trackInscricaoClick(torneioAtivo.id)}
                   className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#A3E635] px-5 text-sm font-bold text-[#0A0A0A] transition-colors hover:bg-[#84CC16]"
                 >
-                  Página oficial ({torneioAtivo.plataforma_origem})
+                  Inscrever-se
                   <ExternalLink className="h-4 w-4" />
                 </a>
               )}

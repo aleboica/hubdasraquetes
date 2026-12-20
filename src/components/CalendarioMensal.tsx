@@ -4,6 +4,7 @@ import type { Torneio } from '@/types/database';
 import { ESPORTE_ESTILOS, ESPORTES } from '@/lib/constants';
 import { parseLocalDate, toISODateLocal } from '@/lib/torneios';
 import { TorneioCard } from '@/components/TorneioCard';
+import { useTheme } from '@/contexts/theme-context';
 import { cn } from '@/lib/utils';
 
 interface CalendarioMensalProps {
@@ -14,6 +15,7 @@ interface CalendarioMensalProps {
 const DIAS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
 export function CalendarioMensal({ torneios, onQuickView }: CalendarioMensalProps) {
+  const { isDark } = useTheme();
   const hoje = new Date();
   const [mesAtual, setMesAtual] = useState(
     () => new Date(hoje.getFullYear(), hoje.getMonth(), 1)
@@ -228,7 +230,7 @@ export function CalendarioMensal({ torneios, onQuickView }: CalendarioMensalProp
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">
             {listaExibida.map((torneio) => (
-              <TorneioCard key={torneio.id} torneio={torneio} onQuickView={onQuickView} />
+              <TorneioCard key={torneio.id} torneio={torneio} onQuickView={onQuickView} isDark={isDark} />
             ))}
           </div>
         )}

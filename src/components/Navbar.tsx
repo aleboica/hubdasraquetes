@@ -6,7 +6,12 @@ import { cn } from '@/lib/utils';
 
 interface NavbarProps {
   totalTorneios?: number | null;
+<<<<<<< HEAD
   ultimaAtualizacao?: string | null;
+=======
+  /** Data da última atualização dos torneios (ISO), quando conhecida. */
+  atualizadoEm?: string | null;
+>>>>>>> 5cffb14d13fac125349c9f243421eb68ef1571f6
   isDark?: boolean;
   onToggleTheme?: () => void;
   onEnviarTorneio?: () => void;
@@ -20,6 +25,7 @@ const NAV_LINKS = [
   { href: '#quem-somos', label: 'Quem Somos' },
 ];
 
+<<<<<<< HEAD
 export function Navbar({
   totalTorneios,
   ultimaAtualizacao,
@@ -27,6 +33,23 @@ export function Navbar({
   onToggleTheme,
   onEnviarTorneio,
 }: NavbarProps) {
+=======
+export function Navbar({ totalTorneios, atualizadoEm, isDark = false, onToggleTheme }: NavbarProps) {
+  const dataAtualizacao = (() => {
+    if (atualizadoEm) {
+      const d = new Date(atualizadoEm);
+      if (!Number.isNaN(d.getTime())) {
+        return new Intl.DateTimeFormat('pt-BR', {
+          timeZone: 'America/Sao_Paulo',
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+        }).format(d);
+      }
+    }
+    return new Date().toLocaleDateString('pt-BR');
+  })();
+>>>>>>> 5cffb14d13fac125349c9f243421eb68ef1571f6
   const location = useLocation();
   const isHome = location.pathname === '/';
   const [menuAberto, setMenuAberto] = useState(false);
@@ -46,7 +69,7 @@ export function Navbar({
         'fixed inset-x-0 top-0 z-50 border-b backdrop-blur-md transition-colors',
         isDark
           ? 'border-white/10 bg-[#0A0A0A]/90 text-[#F8F7F4]'
-          : 'border-zinc-200 bg-white/95 text-[#111111]'
+          : 'border-[#10231B]/10 bg-[#F6F7F2]/95 text-[#10231B]'
       )}
     >
       <div className="mx-auto flex h-20 max-w-7xl items-center justify-between gap-3 px-4 sm:h-[84px] sm:px-6 lg:px-8">
@@ -68,7 +91,7 @@ export function Navbar({
                 href={item.href}
                 className={cn(
                   'transition-colors',
-                  isDark ? 'hover:text-[#A3E635]' : 'hover:text-[#111111] hover:underline'
+                  isDark ? 'hover:text-[#A3E635]' : 'hover:text-[#3E7C0F]'
                 )}
               >
                 {item.label}
@@ -82,22 +105,33 @@ export function Navbar({
             <button
               type="button"
               onClick={onToggleTheme}
-              aria-label={isDark ? 'Ativar modo claro' : 'Ativar modo escuro'}
-              title={isDark ? 'Modo Claro' : 'Modo Escuro'}
+              aria-label={isDark ? 'Ativar tema Dia' : 'Ativar tema Noite'}
+              aria-pressed={isDark}
+              title={isDark ? 'Tema Noite — tocar para Dia' : 'Tema Dia — tocar para Noite'}
               className={cn(
-                'inline-flex h-10 w-10 items-center justify-center rounded-xl border transition-colors cursor-pointer',
+                'inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border px-2.5 transition-colors cursor-pointer sm:px-3',
                 isDark
                   ? 'border-white/15 bg-white/5 text-[#F8F7F4] hover:border-[#A3E635]/50 hover:text-[#A3E635]'
                   : 'border-zinc-200 bg-zinc-100 text-[#111111] hover:bg-zinc-200'
               )}
             >
-              {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              {isDark ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+              <span className="hidden text-xs font-semibold sm:inline">
+                {isDark ? 'Noite' : 'Dia'}
+              </span>
             </button>
           )}
           {typeof totalTorneios === 'number' && totalTorneios > 0 && (
-            <span className="hidden items-center gap-2 rounded-full border border-[#A3E635]/30 bg-[#A3E635]/10 px-3.5 py-1.5 font-mono text-xs font-semibold text-[#A3E635] md:inline-flex">
+            <span
+              className={cn(
+                'hidden items-center gap-2 rounded-full border px-3.5 py-1.5 font-mono text-xs font-semibold whitespace-nowrap sm:inline-flex',
+                isDark
+                  ? 'border-[#A3E635]/30 bg-[#A3E635]/10 text-[#A3E635]'
+                  : 'border-[#3E7C0F]/35 bg-[#A3E635]/25 text-[#2F5D0B]'
+              )}
+            >
               <span className="h-2 w-2 rounded-full bg-[#A3E635]" />
-              {totalTorneios} etapas abertas
+              {totalTorneios} torneios disponíveis
             </span>
           )}
 
@@ -115,12 +149,17 @@ export function Navbar({
           {isHome ? (
             <span
               className={cn(
+<<<<<<< HEAD
                 'hidden h-10 items-center rounded-full border px-3.5 font-mono text-[11px] font-semibold xl:inline-flex',
+=======
+                'hidden h-10 items-center rounded-full border px-5 font-mono text-xs font-semibold whitespace-nowrap sm:inline-flex',
+>>>>>>> 5cffb14d13fac125349c9f243421eb68ef1571f6
                 isDark
                   ? 'border-white/15 bg-white/5 text-[#D4D4D8]'
                   : 'border-zinc-200 bg-zinc-100 text-[#111111]'
               )}
             >
+<<<<<<< HEAD
               Atualizado em{' '}
               {ultimaAtualizacao ||
                 new Intl.DateTimeFormat('pt-BR', {
@@ -129,6 +168,9 @@ export function Navbar({
                   month: '2-digit',
                   year: 'numeric',
                 }).format(new Date())}
+=======
+              Atualizado em {dataAtualizacao}
+>>>>>>> 5cffb14d13fac125349c9f243421eb68ef1571f6
             </span>
           ) : (
             <Link
@@ -146,7 +188,12 @@ export function Navbar({
               onClick={() => setMenuAberto((prev) => !prev)}
               aria-expanded={menuAberto}
               aria-label={menuAberto ? 'Fechar menu' : 'Abrir menu de navegação'}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-[#F8F7F4] transition-colors hover:border-[#A3E635]/50 hover:text-[#A3E635] lg:hidden cursor-pointer"
+              className={cn(
+                'inline-flex h-10 w-10 items-center justify-center rounded-xl border transition-colors lg:hidden cursor-pointer',
+                isDark
+                  ? 'border-white/15 bg-white/5 text-[#F8F7F4] hover:border-[#A3E635]/50 hover:text-[#A3E635]'
+                  : 'border-zinc-200 bg-zinc-100 text-[#111111] hover:bg-zinc-200'
+              )}
             >
               {menuAberto ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
@@ -154,11 +201,31 @@ export function Navbar({
         </div>
       </div>
 
+      {isHome && (
+        <div
+          className={cn(
+            'flex items-center justify-center gap-2 border-t px-4 py-2 font-mono text-[11px] font-semibold whitespace-nowrap sm:hidden',
+            isDark ? 'border-white/10 text-[#A3E635]' : 'border-[#10231B]/10 text-[#2F5D0B]'
+          )}
+        >
+          {typeof totalTorneios === 'number' && totalTorneios > 0 && (
+            <span>{totalTorneios} torneios disponíveis</span>
+          )}
+          <span aria-hidden="true">·</span>
+          <span>Atualizado em {dataAtualizacao}</span>
+        </div>
+      )}
+
       {/* Menu responsivo para celular e tablet */}
       {isHome && menuAberto && (
         <nav
           aria-label="Navegação móvel"
-          className="border-t border-white/10 bg-[#0A0A0A]/98 px-4 py-4 backdrop-blur-xl lg:hidden"
+          className={cn(
+            'border-t px-4 py-4 backdrop-blur-xl lg:hidden',
+            isDark
+              ? 'border-white/10 bg-[#0A0A0A]/98'
+              : 'border-[#10231B]/10 bg-[#F6F7F2]/98'
+          )}
         >
           <div className="mx-auto flex max-w-7xl flex-col gap-1">
             {NAV_LINKS.map((item) => (
@@ -166,7 +233,12 @@ export function Navbar({
                 key={item.href}
                 href={item.href}
                 onClick={() => setMenuAberto(false)}
-                className="flex min-h-[44px] items-center rounded-xl px-3.5 text-base font-semibold text-[#F8F7F4] transition-colors hover:bg-white/8 hover:text-[#A3E635]"
+                className={cn(
+                  'flex min-h-[44px] items-center rounded-xl px-3.5 text-base font-semibold transition-colors',
+                  isDark
+                    ? 'text-[#F8F7F4] hover:bg-white/8 hover:text-[#A3E635]'
+                    : 'text-[#10231B] hover:bg-[#10231B]/5 hover:text-[#3E7C0F]'
+                )}
               >
                 {item.label}
               </a>

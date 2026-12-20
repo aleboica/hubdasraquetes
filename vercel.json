@@ -3,9 +3,16 @@
     {
       "path": "/api/cron/daily-sync",
       "schedule": "0 9 * * *"
+    },
+    {
+      "path": "/api/sync-torneios?fonte=letzplay",
+      "schedule": "27 18 * * *"
     }
   ],
   "rewrites": [
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
+    }
   ]
 }

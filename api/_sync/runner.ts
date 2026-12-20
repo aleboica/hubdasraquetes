@@ -8,6 +8,8 @@ import { getMinActiveDateISO } from './normalizer.js';
 import { coletarTorneiosCobrapa } from './sources/cobrapa.js';
 import { coletarTorneiosCsvFeeds } from './sources/csvFeed.js';
 import { coletarTorneiosItfBeachTennis } from './sources/itfBeachTennis.js';
+import { coletarTorneiosFip, coletarTorneiosItfWorldTennis, coletarTorneiosTournify } from './sources/internacionais.js';
+import { coletarTorneiosLetzPlayAuto } from './sources/letzPlayAuto.js';
 import { coletarTorneiosOTicketPlay } from './sources/oticketPlay.js';
 import { coletarTorneiosPickleballIntegrado } from './sources/pickleballIntegrado.js';
 import { coletarTorneiosRankingBt } from './sources/rankingBt.js';
@@ -18,11 +20,17 @@ import type { SyncRunReport, SyncSourceSummary, TorneioNormalizado } from './typ
 
 interface FonteColeta {
   nome: string;
+<<<<<<< HEAD
   slug: string;
   executar: () => Promise<{ itens: TorneioNormalizado[]; detalhes: string }>;
+=======
+  executar: () => Promise<{ itens: TorneioNormalizado[]; detalhes: string; permitirZero?: boolean }>;
+>>>>>>> 5cffb14d13fac125349c9f243421eb68ef1571f6
 }
 
-export async function executarSincronizacaoCompleta(): Promise<SyncRunReport> {
+export async function executarSincronizacaoCompleta(
+  opcoes: { somente?: string } = {}
+): Promise<SyncRunReport> {
   const fontes: SyncSourceSummary[] = [];
   const minDateD1 = getMinActiveDateISO();
   let totalDuplicados = 0;
@@ -64,11 +72,30 @@ export async function executarSincronizacaoCompleta(): Promise<SyncRunReport> {
       executar: () => coletarTorneiosRankingBt(),
     },
     {
+      nome: 'ITF World Tennis Tour Brasil (M/F)',
+      executar: () => coletarTorneiosItfWorldTennis(),
+    },
+    {
+      nome: 'FIP Padel (calendário público, Brasil)',
+      executar: () => coletarTorneiosFip(),
+    },
+    {
+      nome: 'Tournify (Explore público, Brasil)',
+      executar: () => coletarTorneiosTournify(),
+    },
+    {
       nome: 'Sympla (público)',
       slug: 'sympla',
       executar: () => coletarTorneiosSympla(50),
     },
   ];
+
+  // LetzPlay roda em cron próprio (logo depois do sync geral) para não
+  // estourar o tempo da função nem derrubar as outras fontes.
+  const fonteLetzPlay: FonteColeta = {
+    nome: 'LetzPlay (hubs públicos)',
+    executar: () => coletarTorneiosLetzPlayAuto(),
+  };
 
   if (process.env.SYNC_CSV_URLS && process.env.SYNC_CSV_URLS.trim().length > 0) {
     listaFontes.push({
@@ -78,9 +105,17 @@ export async function executarSincronizacaoCompleta(): Promise<SyncRunReport> {
     });
   }
 
+<<<<<<< HEAD
   // 1. Executa sincronização de todas as fontes automáticas e feeds ativos
   for (let idx = 0; idx < listaFontes.length; idx++) {
     const f = listaFontes[idx];
+=======
+  const fontesParaRodar =
+    opcoes.somente === 'letzplay' ? [fonteLetzPlay] : listaFontes;
+
+  for (let idx = 0; idx < fontesParaRodar.length; idx++) {
+    const f = fontesParaRodar[idx];
+>>>>>>> 5cffb14d13fac125349c9f243421eb68ef1571f6
     try {
       const resultado = await f.executar();
       const { inseridos, atualizados, duplicados } = await upsertTorneios(resultado.itens, {
@@ -95,9 +130,19 @@ export async function executarSincronizacaoCompleta(): Promise<SyncRunReport> {
         encontrados: resultado.itens.length,
         inseridos,
         atualizados,
+<<<<<<< HEAD
         encerrados: 0,
         status: 'ok',
         detalhes: resultado.detalhes,
+=======
+        encerrados: idx === 0 ? encerrados : 0,
+        // Zero encontrado nunca é "ok" silencioso: vira alerta parcial no log/painel.
+        status: resultado.itens.length === 0 && !resultado.permitirZero ? 'parcial' : 'ok',
+        detalhes:
+          resultado.itens.length === 0 && !resultado.permitirZero
+            ? `ALERTA: fonte retornou 0 torneios — verificar se o portal mudou ou bloqueou a leitura. ${resultado.detalhes}`
+            : resultado.detalhes,
+>>>>>>> 5cffb14d13fac125349c9f243421eb68ef1571f6
       };
       await Promise.all([
         registrarSyncLog(summary),

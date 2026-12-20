@@ -105,7 +105,7 @@ export default function DivulgarPage() {
       if (esporteFiltro && t.esporte !== esporteFiltro) return false;
       if (statusFiltro && t.status !== statusFiltro) return false;
       if (termo) {
-        const hay = `${t.titulo} ${t.cidade} ${t.local_nome} ${t.plataforma_origem}`.toLowerCase();
+        const hay = `${t.titulo} ${t.cidade} ${t.local_nome}`.toLowerCase();
         if (!hay.includes(termo)) return false;
       }
       return true;
@@ -227,11 +227,11 @@ export default function DivulgarPage() {
               <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
                 <ExternalLink className="mb-3 h-6 w-6 text-orange-500" />
                 <h2 className="text-sm font-extrabold text-slate-900">
-                  Link oficial da sua plataforma
+                  Seu link oficial de inscrição
                 </h2>
                 <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                  Integre inscrições via LetzPlay, OTicket Play, Sympla, Grippo, RankedIn, CBT ou
-                  site próprio sem taxas extras.
+                  Mantenha seu link oficial de inscrição: o atleta clica e cai direto na sua
+                  página, sem taxas extras.
                 </p>
               </div>
               <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
@@ -324,7 +324,7 @@ export default function DivulgarPage() {
                 <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <Input
                   type="search"
-                  placeholder="Buscar por título, cidade ou plataforma..."
+                  placeholder="Buscar por título ou cidade..."
                   value={busca}
                   onChange={(e) => setBusca(e.target.value)}
                   className="pl-9"
@@ -436,9 +436,6 @@ export default function DivulgarPage() {
                           )}
                         >
                           {badgeStatus.label}
-                        </span>
-                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
-                          Via {torneio.plataforma_origem}
                         </span>
                       </div>
 

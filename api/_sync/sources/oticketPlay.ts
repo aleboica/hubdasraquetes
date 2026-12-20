@@ -48,6 +48,7 @@ async function fetchJson(url: string): Promise<OTicketEvent[]> {
 export async function coletarTorneiosOTicketPlay(): Promise<{
   itens: TorneioNormalizado[];
   detalhes: string;
+  permitirZero?: boolean;
 }> {
   const minDateD1 = getMinActiveDateISO();
 
@@ -103,8 +104,18 @@ export async function coletarTorneiosOTicketPlay(): Promise<{
   }
 
   const itens = Array.from(porChave.values());
+  // Diagnóstico 20/12/2026: API pública viva, mas modality=2 (raquete) está
+  // vazia e a lista geral só tem corrida de rua — zero genuíno, não falha.
+  // Se a API parar de responder (geral vazio), aí sim é alerta.
+  const apiViva = geral.length > 0;
   return {
     itens,
-    detalhes: `${mod2.length} eventos em modality=2 e ${geral.length} gerais analisados na API do OTicket Play; ${itens.length} torneios de raquete futuros encontrados.`,
+    permitirZero: apiViva,
+    detalhes:
+      `${mod2.length} eventos em modality=2 e ${geral.length} gerais analisados na API do OTicket Play; ` +
+      `${itens.length} torneios de raquete futuros encontrados.` +
+      (itens.length === 0 && apiViva
+        ? ' API respondendo, mas sem torneio de raquete futuro hoje (só corrida) — zero esperado, monitorado diariamente.'
+        : ''),
   };
 }

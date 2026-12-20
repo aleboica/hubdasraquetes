@@ -8,7 +8,6 @@ import {
   MapPin,
   MessageCircle,
   PencilLine,
-  Tag,
   Trophy,
 } from 'lucide-react';
 import type { Torneio } from '@/types/database';
@@ -25,6 +24,7 @@ import {
   formatPlatformDisplayBadge,
   isNonAutoReadableTournament,
 } from '@/services/ingestion';
+import { fotoDoTorneio } from '@/lib/fotos-esporte';
 
 interface TorneioCardProps {
   torneio: Torneio;
@@ -32,6 +32,8 @@ interface TorneioCardProps {
   onQuickView?: (torneio: Torneio) => void;
   onRequestUpdate?: (torneio: Torneio) => void;
   isDark?: boolean;
+  /** Foto calculada pela lista (banco por estado, sem repetir vizinhos). */
+  fotoSrc?: string;
 }
 
 function formatDataBR(iso: string | null | undefined): string {
@@ -39,6 +41,76 @@ function formatDataBR(iso: string | null | undefined): string {
   const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!m) return '';
   return `${m[3]}/${m[2]}/${m[1]}`;
+}
+
+/**
+ * Período curto o bastante para caber numa linha só no celular:
+ * mesmo mês/ano "18 a 20/12/2026", mesmo ano "28/11 a 02/12/2026",
+ * anos diferentes mantém as duas datas completas.
+ */
+function formatPeriodoBR(
+  inicioIso: string | null | undefined,
+  fimIso: string | null | undefined
+): string {
+  const ini = inicioIso?.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!ini) return formatDataBR(fimIso);
+  const fim = fimIso?.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!fim || (fim[1] === ini[1] && fim[2] === ini[2] && fim[3] === ini[3])) {
+    return formatDataBR(inicioIso);
+  }
+  if (fim[1] === ini[1] && fim[2] === ini[2]) {
+    return `${ini[3]} a ${fim[3]}/${fim[2]}/${fim[1]}`;
+  }
+  if (fim[1] === ini[1]) {
+    return `${ini[3]}/${ini[2]} a ${fim[3]}/${fim[2]}/${fim[1]}`;
+  }
+  return `${formatDataBR(inicioIso)} a ${formatDataBR(fimIso)}`;
+}
+
+/** Normaliza para comparar "Catanduva - SP" com cidade/UF sem acento/caixa. */
+function normalizarLocal(texto: string): string {
+  return texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[-–—,/]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Linha de local sem duplicar a cidade: alguns registros trazem
+ * local_nome já como "Cidade - UF" (ou só a cidade), e acrescentar
+ * " · Cidade - UF" repetia. Arena de verdade mantém "Arena · Cidade - UF".
+ */
+function montarLinhaLocal(torneio: Torneio): { principal: string; complemento: string } {
+  const localBruto = (torneio.local_nome ?? '').trim();
+  // Nome interno de coleta (ex.: "Hub jasports") não é arena: não exibir.
+  const local =
+    /^brasil(\s*[-/]\s*[a-z]{2})?$/i.test(localBruto) || /^hub\s+[a-z0-9_-]+$/i.test(localBruto)
+      ? ''
+      : localBruto;
+  // Algumas fontes (ex.: COBRAPA) gravam cidade genérica "Brasil"
+  // quando não sabem a cidade: não mostrar "Brasil - PR". Sem cidade
+  // real, vale o local/arena; sem local, só a UF. Não inventar cidade.
+  const cidadeReal =
+    torneio.cidade && normalizarLocal(torneio.cidade) !== 'brasil' ? torneio.cidade : '';
+  const cidadeUf = cidadeReal
+    ? `${cidadeReal}${torneio.estado ? ` - ${torneio.estado}` : ''}`
+    : (torneio.estado ?? '');
+  if (!local) return { principal: cidadeUf, complemento: '' };
+  if (!cidadeUf) return { principal: local, complemento: '' };
+
+  const localNorm = normalizarLocal(local);
+  const cidadeUfNorm = normalizarLocal(cidadeUf);
+  const cidadeNorm = normalizarLocal(cidadeReal);
+  if (localNorm === cidadeUfNorm || localNorm === cidadeNorm) {
+    return { principal: cidadeUf, complemento: '' };
+  }
+  if (localNorm.endsWith(` ${cidadeUfNorm}`)) {
+    return { principal: local, complemento: '' };
+  }
+  return { principal: local, complemento: ` · ${cidadeUf}` };
 }
 
 function formatCategoriaPill(cat: string): string {
@@ -53,6 +125,7 @@ export function TorneioCard({
   onQuickView,
   onRequestUpdate,
   isDark = false,
+  fotoSrc,
 }: TorneioCardProps) {
   const estilo = ESPORTE_ESTILOS[torneio.esporte] ?? ESPORTE_ESTILOS['Beach Tennis'];
   const safeInscricaoUrl = sanitizeExternalUrl(torneio.link_inscricao);
@@ -62,8 +135,10 @@ export function TorneioCard({
 
   const dataFimRef = torneio.data_fim || torneio.data_inicio;
   const dataFimBR = formatDataBR(dataFimRef);
-  const calBadge = dataFimRef
-    ? formatCalendarBadge(dataFimRef, dataFimRef)
+  const periodoBR = formatPeriodoBR(torneio.data_inicio, torneio.data_fim);
+  const linhaLocal = montarLinhaLocal(torneio);
+  const calBadge = torneio.data_inicio
+    ? formatCalendarBadge(torneio.data_inicio, torneio.data_fim)
     : { dias: '--', mes: 'TBD' };
 
   const daysUntilStart = torneio.data_inicio ? getDaysUntil(torneio.data_inicio) : 99;
@@ -90,27 +165,34 @@ export function TorneioCard({
     <article
       onMouseMove={handleMouseMove}
       className={cn(
-        'spotlight-card group flex h-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#141417] text-[#F8F7F4] shadow-lg transition-all duration-200 hover:-translate-y-1 hover:bg-[#1B1B1F] hover:shadow-2xl',
+        'spotlight-card group flex h-full flex-col overflow-hidden rounded-2xl border bg-[#141417] text-[#F8F7F4] shadow-lg transition-all duration-200 hover:-translate-y-1 hover:bg-[#1B1B1F] hover:shadow-2xl',
+        isDark ? 'border-[#A3E635]/25' : 'border-[#3E7C0F]/30',
         isUltimasVagas && 'ring-1 ring-amber-400/50'
       )}
     >
+      {/* Foto da modalidade (direção B) */}
+      <div className="tema-fixo-escuro relative h-28 shrink-0 overflow-hidden bg-gradient-to-br from-[#1B2A12] to-[#0A0A0A] sm:h-32">
+        <img
+          src={fotoSrc ?? fotoDoTorneio(torneio)}
+          alt=""
+          loading="lazy"
+          className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
+        <span className="absolute bottom-2.5 left-4 inline-flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1 text-xs font-bold text-white backdrop-blur-sm">
+          <span className={cn('h-2 w-2 rounded-full', estilo.dot)} />
+          {torneio.esporte}
+        </span>
+        <span className="absolute right-4 bottom-2.5 rounded-full bg-[#A3E635] px-2.5 py-1 font-mono text-[11px] font-bold tracking-wide text-[#0A0A0A] uppercase">
+          {calBadge.dias} {calBadge.mes}
+        </span>
+      </div>
+
       {/* Corpo principal */}
       <div className="relative z-10 flex flex-1 flex-col p-5 sm:p-6">
-        {/* Linha superior: Modalidade + Status de Vagas */}
+        {/* Linha superior: Status de Vagas */}
         <div className="mb-4 flex items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold',
-                isDark
-                  ? 'border-white/12 bg-white/6 text-[#F8F7F4]'
-                  : 'border-zinc-200 bg-zinc-100 text-[#111111]'
-              )}
-            >
-              <span className={cn('h-2 w-2 rounded-full', estilo.dot)} />
-              {torneio.esporte}
-            </span>
-
             {isUltimasVagas ? (
               <span
                 className={cn(
@@ -153,18 +235,36 @@ export function TorneioCard({
 
         {/* Data + Título + Arena/Cidade */}
         <div className="flex items-start gap-4">
-          <div className="flex w-16 shrink-0 flex-col items-center justify-center rounded-xl border border-white/12 bg-[#0A0A0A] px-2 py-2.5 text-center">
-            <span className="font-display text-base font-bold leading-none tracking-tight text-[#A3E635]">
+          <div
+            className={cn(
+              'flex w-[76px] shrink-0 flex-col items-center justify-center rounded-2xl border-2 px-2 py-3 text-center',
+              isDark
+                ? 'border-[#A3E635]/40 bg-[#A3E635]/10'
+                : 'border-[#3E7C0F]/35 bg-[#A3E635]/20'
+            )}
+          >
+            <span
+              className={cn(
+                'font-display leading-none font-bold tracking-tight tabular-nums',
+                calBadge.dias.length > 2 ? 'text-[19px]' : 'text-[26px]',
+                isDark ? 'text-[#A3E635]' : 'text-[#2F5D0B]'
+              )}
+            >
               {calBadge.dias}
             </span>
-            <span className="mt-1 font-mono text-xs font-semibold tracking-wider text-[#A1A1AA] uppercase">
+            <span
+              className={cn(
+                'mt-1.5 font-mono text-xs font-bold tracking-[0.18em] uppercase',
+                isDark ? 'text-[#D9F99D]' : 'text-[#3E7C0F]'
+              )}
+            >
               {calBadge.mes}
             </span>
           </div>
 
           <div className="min-w-0 flex-1">
             {previewMode ? (
-              <h3 className="text-base font-bold leading-snug text-[#F8F7F4] sm:text-lg">
+              <h3 className="line-clamp-2 min-h-[2.75rem] text-base font-bold leading-snug text-[#F8F7F4] sm:min-h-[3rem] sm:text-lg">
                 {torneio.titulo}
               </h3>
             ) : onQuickView ? (
@@ -173,13 +273,13 @@ export function TorneioCard({
                 onClick={() => onQuickView(torneio)}
                 className="block text-left cursor-pointer"
               >
-                <h3 className="text-base font-bold leading-snug text-[#F8F7F4] transition-colors group-hover:text-[#A3E635] sm:text-lg">
+                <h3 className="line-clamp-2 min-h-[2.75rem] text-base font-bold leading-snug text-[#F8F7F4] transition-colors group-hover:text-[#A3E635] sm:min-h-[3rem] sm:text-lg">
                   {torneio.titulo}
                 </h3>
               </button>
             ) : (
               <Link to={`/torneio/${torneio.id}`} className="block">
-                <h3 className="text-base font-bold leading-snug text-[#F8F7F4] transition-colors group-hover:text-[#A3E635] sm:text-lg">
+                <h3 className="line-clamp-2 min-h-[2.75rem] text-base font-bold leading-snug text-[#F8F7F4] transition-colors group-hover:text-[#A3E635] sm:min-h-[3rem] sm:text-lg">
                   {torneio.titulo}
                 </h3>
               </Link>
@@ -188,15 +288,15 @@ export function TorneioCard({
             <p className="mt-2 flex items-start gap-1.5 text-sm text-[#A1A1AA]">
               <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#A3E635]/85" />
               <span className="line-clamp-2">
-                <strong className="font-medium text-[#E4E4E7]">{torneio.local_nome}</strong>
-                {torneio.cidade ? ` · ${torneio.cidade} - ${torneio.estado}` : ''}
+                <strong className="font-medium text-[#E4E4E7]">{linhaLocal.principal}</strong>
+                {linhaLocal.complemento}
               </span>
             </p>
 
-            {dataFimBR && (
-              <p className="mt-1.5 inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#A3E635]">
+            {dataFimBR && periodoBR && (
+              <p className="mt-1.5 inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold whitespace-nowrap text-[#A3E635] sm:text-xs">
                 <Calendar className="h-3.5 w-3.5 shrink-0 text-[#A3E635]" />
-                <span>DATA: {dataFimBR}</span>
+                <span>DATA: {periodoBR}</span>
               </p>
             )}
           </div>
@@ -246,15 +346,9 @@ export function TorneioCard({
           </div>
         )}
 
-        {/* Valor & Premiação */}
-        {(torneio.valor_inscricao || torneio.premiacao) && (
+        {/* Premiação (valor da inscrição não é exibido no card, a pedido da usuária) */}
+        {torneio.premiacao && (
           <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-[#A1A1AA]">
-            {torneio.valor_inscricao && (
-              <span className="inline-flex items-center gap-1.5 font-semibold text-[#F8F7F4]">
-                <Tag className="h-4 w-4 text-[#A3E635]" />
-                {torneio.valor_inscricao}
-              </span>
-            )}
             {torneio.premiacao && (
               <span className="inline-flex items-center gap-1.5 font-medium text-[#D4D4D8]">
                 <Trophy className="h-4 w-4 text-[#A1A1AA]" />
@@ -267,6 +361,7 @@ export function TorneioCard({
 
       {/* Rodapé do Card */}
       <div className="relative z-10 mt-auto border-t border-white/10 bg-[#0A0A0A]/80 px-5 py-4">
+<<<<<<< HEAD
         <div className="mb-3 flex items-center justify-between gap-2 text-xs">
           <span className="inline-flex items-center gap-1.5 truncate rounded-full border border-white/12 bg-white/[0.04] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#D4D4D8]">
             Via <strong className="font-semibold text-[#A3E635]">{platformLabel}</strong>
@@ -285,6 +380,8 @@ export function TorneioCard({
           )}
         </div>
 
+=======
+>>>>>>> 5cffb14d13fac125349c9f243421eb68ef1571f6
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <a
             href={whatsAppUrl}
@@ -293,15 +390,15 @@ export function TorneioCard({
             onClick={() => {
               if (!previewMode) void trackWhatsAppShare(torneio.id);
             }}
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-sm font-semibold text-[#F8F7F4] transition-colors hover:border-white/30 hover:bg-white/10"
+            className={cn('inline-flex min-h-[48px] items-center justify-center gap-1 rounded-xl border-2 px-1 text-[13px] font-bold whitespace-nowrap xl:text-sm transition-colors', isDark ? 'border-[#A3E635]/50 bg-[#A3E635]/10 text-[#F8F7F4] hover:bg-[#A3E635]/20' : 'border-[#3E7C0F]/45 bg-[#A3E635]/15 text-[#10231B] hover:bg-[#A3E635]/25')}
           >
-            <MessageCircle className="h-4 w-4 shrink-0 text-[#A3E635]" />
-            <span className="truncate">Chamar Dupla</span>
+            <MessageCircle className="h-3.5 w-3.5 shrink-0 text-[#A3E635]" />
+            <span>Chamar Dupla</span>
           </a>
 
           {previewMode ? (
-            <span className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#A3E635] px-3 text-sm font-bold text-[#0A0A0A]">
-              <span className="truncate">Inscrever-se</span>
+            <span className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-[#A3E635] shadow-[0_6px_18px_rgba(163,230,53,0.35)] px-2 text-[13px] font-bold whitespace-nowrap xl:text-sm text-[#0A0A0A]">
+              <span>Inscrever-se</span>
               <ExternalLink className="h-4 w-4 shrink-0" />
             </span>
           ) : safeInscricaoUrl ? (
@@ -310,17 +407,17 @@ export function TorneioCard({
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => void trackInscricaoClick(torneio.id)}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#A3E635] px-3 text-sm font-bold text-[#0A0A0A] transition-colors hover:bg-[#84CC16]"
+              className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-[#A3E635] shadow-[0_6px_18px_rgba(163,230,53,0.35)] px-2 text-[13px] font-bold whitespace-nowrap xl:text-sm text-[#0A0A0A] transition-colors hover:bg-[#84CC16]"
             >
-              <span className="truncate">Inscrever-se</span>
+              <span>Inscrever-se</span>
               <ExternalLink className="h-4 w-4 shrink-0" />
             </a>
           ) : (
             <Link
               to={`/torneio/${torneio.id}`}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#A3E635] px-3 text-sm font-bold text-[#0A0A0A] transition-colors hover:bg-[#84CC16]"
+              className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-[#A3E635] shadow-[0_6px_18px_rgba(163,230,53,0.35)] px-2 text-[13px] font-bold whitespace-nowrap xl:text-sm text-[#0A0A0A] transition-colors hover:bg-[#84CC16]"
             >
-              <span className="truncate">Ver informações</span>
+              <span>Ver informações</span>
               <ArrowRight className="h-4 w-4 shrink-0" />
             </Link>
           )}

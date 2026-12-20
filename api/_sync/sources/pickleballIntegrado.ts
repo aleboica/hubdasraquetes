@@ -61,6 +61,7 @@ function parseRangeDatas(texto: string, anoFallback: number): { inicio: string; 
 export async function coletarTorneiosPickleballIntegrado(mesesAFrente = 12): Promise<{
   itens: TorneioNormalizado[];
   detalhes: string;
+  permitirZero?: boolean;
 }> {
   const hoje = getTodayISO();
   const minDateD1 = getMinActiveDateISO(hoje);
@@ -158,9 +159,19 @@ export async function coletarTorneiosPickleballIntegrado(mesesAFrente = 12): Pro
     );
   }
 
+  if (paginasOk === 0) {
+    throw new Error('Pickleball Integrado: nenhuma tabela mensal respondeu.');
+  }
   const itens = Array.from(porChave.values());
+  // Diagnóstico 20/12/2026: calendário lido, mas só há torneios finalizados
+  // de 2026 — a temporada 2027 ainda não foi publicada no sistema.
   return {
     itens,
-    detalhes: `${paginasOk}/${alvos.length} tabelas mensais do Pickleball Integrado (CBP) lidas; ${itens.length} torneios futuros extraídos.`,
+    permitirZero: true,
+    detalhes:
+      `${paginasOk}/${alvos.length} tabelas mensais do Pickleball Integrado (CBP) lidas; ${itens.length} torneios futuros extraídos.` +
+      (itens.length === 0
+        ? ' Calendário sem torneio futuro publicado agora (temporada encerrada) — zero esperado, monitorado diariamente.'
+        : ''),
   };
 }

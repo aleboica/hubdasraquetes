@@ -10,17 +10,47 @@
   --color-lime-strong: #84cc16;
 }
 
-:root {
+/*
+ * Temas Dia / Noite — um site só, dois temas.
+ * Noite é o padrão histórico (preto + verde-limão); Dia é o claro
+ * esportivo premium (fundo papel, verde profundo, limão como acento).
+ * O tema ativo vive em <html data-theme="dia|noite">, definido antes da
+ * primeira pintura no index.html e controlado por ThemeContext.
+ */
+:root,
+:root[data-theme="noite"] {
   --fundo: #0a0a0a;
   --superficie: #18181b;
+  --superficie-2: #111113;
   --papel: #f8f7f4;
   --texto: #f8f7f4;
   --texto-suave: #a1a1aa;
+  --texto-fraco: #8b8b93;
   --acento: #a3e635;
+  --acento-forte: #a3e635;
   --acento-texto: #0a0a0a;
   --linha: rgb(248 247 244 / 0.11);
   --mistura: lighten;
+  --sombra: rgb(0 0 0 / 0.5);
   --ease: cubic-bezier(0.2, 0.7, 0.1, 1);
+  color-scheme: dark;
+}
+
+:root[data-theme="dia"] {
+  --fundo: #f6f7f2;
+  --superficie: #ffffff;
+  --superficie-2: #edf2e9;
+  --papel: #10231b;
+  --texto: #10231b;
+  --texto-suave: #4c5f55;
+  --texto-fraco: #5f7166;
+  --acento: #a3e635;
+  --acento-forte: #3e7c0f;
+  --acento-texto: #10231b;
+  --linha: rgb(16 35 27 / 0.13);
+  --mistura: multiply;
+  --sombra: rgb(16 35 27 / 0.14);
+  color-scheme: light;
 }
 
 @layer base {
@@ -48,6 +78,7 @@
     color: var(--texto);
     overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
+    transition: background-color 0.35s var(--ease), color 0.35s var(--ease);
   }
 
   h1, h2, h3, h4 {
@@ -56,6 +87,16 @@
 
   button, a, select, input, textarea {
     touch-action: manipulation;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--acento-forte);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--acento);
+    color: var(--acento-texto);
   }
 }
 
@@ -85,15 +126,15 @@
 .curtain-main {
   position: relative;
   z-index: 10;
-  background-color: #0a0a0a;
-  box-shadow: 0 -32px 90px rgb(0 0 0 / 0.85);
+  background-color: var(--fundo);
+  box-shadow: 0 -32px 90px var(--sombra);
 }
 
 /* Spotlight interativo nos cards de torneio (segue o cursor) */
 .spotlight-card {
   position: relative;
-  background: linear-gradient(165deg, #18181b 0%, #111113 100%);
-  border: 1px solid rgb(248 247 244 / 0.1);
+  background: linear-gradient(165deg, var(--superficie) 0%, var(--superficie-2) 100%);
+  border: 1px solid var(--linha);
   transition: transform 0.32s var(--ease), border-color 0.32s var(--ease), box-shadow 0.32s var(--ease);
 }
 
@@ -115,14 +156,14 @@
 .spotlight-card:hover {
   transform: translateY(-3px);
   border-color: rgb(163 230 53 / 0.38);
-  box-shadow: 0 20px 48px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(163 230 53 / 0.12);
+  box-shadow: 0 20px 48px var(--sombra), 0 0 0 1px rgb(163 230 53 / 0.12);
 }
 
 .spotlight-card:hover::before {
   opacity: 1;
 }
 
-/* Imagens fundidas de forma fluida ao fundo #0A0A0A — sem borda, sem quadrado, sem pop-up por cima */
+/* Imagens fundidas de forma fluida ao fundo — sem borda, sem quadrado, sem pop-up por cima */
 .arte {
   position: absolute;
   z-index: 0;
@@ -172,12 +213,22 @@
     linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%);
 }
 
+/* No tema Dia a arte escura entra suave, como textura, sem pesar o fundo claro */
+:root[data-theme="dia"] .arte--direita,
+:root[data-theme="dia"] .arte--esquerda {
+  opacity: 0.16;
+}
+
+:root[data-theme="dia"] .arte--fundo {
+  opacity: 0.1;
+}
+
 /* Grade arquitetônica sutil no calendário */
 .court-grid-bg {
-  background-color: #0a0a0a;
+  background-color: var(--superficie-2);
   background-image:
-    linear-gradient(to right, rgb(248 247 244 / 0.03) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(248 247 244 / 0.03) 1px, transparent 1px);
+    linear-gradient(to right, var(--linha) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--linha) 1px, transparent 1px);
   background-size: 72px 72px;
 }
 
@@ -250,10 +301,131 @@
       linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%),
       radial-gradient(closest-side, #000 35%, transparent 100%);
   }
+
+  :root[data-theme="dia"] .arte--direita,
+  :root[data-theme="dia"] .arte--esquerda {
+    opacity: 0.1;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .whats-fab::after {
     animation: none !important;
   }
+
+  body {
+    transition: none;
+  }
 }
+
+/*
+ * Tema Dia: remapeia as cores fixas do desenho original (pensado para o
+ * fundo preto) para os tokens claros, sem precisar reescrever cada
+ * componente. Blocos marcados com .tema-fixo-escuro (hero fotográfico,
+ * rodapé, cabeçalho do torneio) mantêm o visual escuro nos dois temas,
+ * como na prévia aprovada — é onde o logo continua legível.
+ */
+:root[data-theme="dia"] .bg-\[\#0A0A0A\] { background-color: var(--fundo); }
+:root[data-theme="dia"] .bg-\[\#0A0A0A\]\/55 { background-color: rgb(255 255 255 / 0.65); }
+:root[data-theme="dia"] .bg-\[\#0A0A0A\]\/60 { background-color: rgb(255 255 255 / 0.7); }
+:root[data-theme="dia"] .bg-\[\#0A0A0A\]\/70 { background-color: rgb(255 255 255 / 0.78); }
+:root[data-theme="dia"] .bg-\[\#0A0A0A\]\/75 { background-color: rgb(255 255 255 / 0.82); }
+:root[data-theme="dia"] .bg-\[\#0A0A0A\]\/80 { background-color: rgb(255 255 255 / 0.88); }
+:root[data-theme="dia"] .bg-\[\#0A0A0A\]\/90 { background-color: rgb(246 247 242 / 0.94); }
+:root[data-theme="dia"] .bg-\[\#0A0A0A\]\/95 { background-color: rgb(246 247 242 / 0.97); }
+:root[data-theme="dia"] .bg-\[\#0A0A0A\]\/98 { background-color: rgb(246 247 242 / 0.98); }
+:root[data-theme="dia"] .bg-\[\#18181B\] { background-color: var(--superficie); }
+:root[data-theme="dia"] .bg-\[\#18181B\]\/60 { background-color: rgb(255 255 255 / 0.72); }
+:root[data-theme="dia"] .bg-\[\#18181B\]\/70 { background-color: rgb(255 255 255 / 0.8); }
+:root[data-theme="dia"] .bg-\[\#18181B\]\/85 { background-color: rgb(255 255 255 / 0.9); }
+:root[data-theme="dia"] .bg-\[\#18181B\]\/90 { background-color: rgb(255 255 255 / 0.94); }
+:root[data-theme="dia"] .bg-\[\#141417\],
+:root[data-theme="dia"] .bg-\[\#111114\],
+:root[data-theme="dia"] .bg-\[\#111111\] { background-color: var(--superficie); }
+:root[data-theme="dia"] .bg-\[\#1B1B1F\] { background-color: var(--superficie-2); }
+:root[data-theme="dia"] .hover\:bg-\[\#1B1B1F\]:hover { background-color: var(--superficie-2); }
+
+:root[data-theme="dia"] .text-\[\#F8F7F4\] { color: var(--texto); }
+:root[data-theme="dia"] .text-\[\#E4E4E7\],
+:root[data-theme="dia"] .text-\[\#D4D4D8\] { color: #33463c; }
+:root[data-theme="dia"] .text-\[\#A1A1AA\] { color: var(--texto-suave); }
+:root[data-theme="dia"] .text-\[\#71717A\] { color: var(--texto-fraco); }
+:root[data-theme="dia"] .text-\[\#A3E635\] { color: var(--acento-forte); }
+:root[data-theme="dia"] .text-\[\#A3E635\]\/85 { color: var(--acento-forte); }
+:root[data-theme="dia"] .text-\[\#d9f99d\] { color: var(--acento-forte); }
+:root[data-theme="dia"] .text-\[\#ECFCCB\] { color: var(--acento-forte); }
+:root[data-theme="dia"] .text-white { color: var(--texto); }
+:root[data-theme="dia"] .text-white\/30,
+:root[data-theme="dia"] .text-white\/35,
+:root[data-theme="dia"] .text-white\/40,
+:root[data-theme="dia"] .text-white\/45,
+:root[data-theme="dia"] .text-white\/50 { color: var(--texto-fraco); }
+:root[data-theme="dia"] .placeholder\:text-white\/30::placeholder,
+:root[data-theme="dia"] .placeholder\:text-white\/35::placeholder,
+:root[data-theme="dia"] .placeholder\:text-white\/40::placeholder { color: var(--texto-fraco); }
+:root[data-theme="dia"] .\[\&\>option\]\:bg-\[\#18181B\] > option { background-color: #ffffff; }
+:root[data-theme="dia"] .\[\&\>option\]\:text-\[\#F8F7F4\] > option { color: var(--texto); }
+:root[data-theme="dia"] .text-red-200 { color: #b91c1c; }
+:root[data-theme="dia"] .text-amber-200 { color: #92400e; }
+
+:root[data-theme="dia"] .hover\:text-\[\#F8F7F4\]:hover,
+:root[data-theme="dia"] .hover\:text-white:hover { color: var(--texto); }
+:root[data-theme="dia"] .hover\:text-\[\#A3E635\]:hover,
+:root[data-theme="dia"] .group:hover .group-hover\:text-\[\#A3E635\] { color: var(--acento-forte); }
+
+:root[data-theme="dia"] .border-white\/10,
+:root[data-theme="dia"] .border-white\/12,
+:root[data-theme="dia"] .border-white\/15,
+:root[data-theme="dia"] .border-white\/18,
+:root[data-theme="dia"] .border-white\/20 { border-color: var(--linha); }
+:root[data-theme="dia"] .border-white\/25,
+:root[data-theme="dia"] .border-white\/30,
+:root[data-theme="dia"] .border-white\/35 { border-color: rgb(16 35 27 / 0.24); }
+:root[data-theme="dia"] .hover\:border-white\/25:hover,
+:root[data-theme="dia"] .hover\:border-white\/30:hover,
+:root[data-theme="dia"] .hover\:border-white\/35:hover { border-color: rgb(16 35 27 / 0.3); }
+:root[data-theme="dia"] .divide-white\/10 > :not([hidden]) ~ :not([hidden]) { border-color: var(--linha); }
+
+:root[data-theme="dia"] .bg-white\/5 { background-color: rgb(16 35 27 / 0.045); }
+:root[data-theme="dia"] .bg-white\/6 { background-color: rgb(16 35 27 / 0.055); }
+:root[data-theme="dia"] .bg-white\/8 { background-color: rgb(16 35 27 / 0.07); }
+:root[data-theme="dia"] .bg-white\/10 { background-color: rgb(16 35 27 / 0.085); }
+:root[data-theme="dia"] .bg-white\/12 { background-color: rgb(16 35 27 / 0.1); }
+:root[data-theme="dia"] .bg-white\/14 { background-color: rgb(16 35 27 / 0.12); }
+:root[data-theme="dia"] .hover\:bg-white\/6:hover { background-color: rgb(16 35 27 / 0.07); }
+:root[data-theme="dia"] .hover\:bg-white\/8:hover { background-color: rgb(16 35 27 / 0.09); }
+:root[data-theme="dia"] .hover\:bg-white\/10:hover,
+:root[data-theme="dia"] .focus\:bg-white\/10:focus { background-color: rgb(16 35 27 / 0.1); }
+:root[data-theme="dia"] .hover\:bg-white\/12:hover { background-color: rgb(16 35 27 / 0.12); }
+:root[data-theme="dia"] .hover\:bg-white\/14:hover { background-color: rgb(16 35 27 / 0.14); }
+
+:root[data-theme="dia"] input::placeholder,
+:root[data-theme="dia"] textarea::placeholder { color: var(--texto-fraco); }
+:root[data-theme="dia"] option { background-color: #ffffff; color: var(--texto); }
+:root[data-theme="dia"] input[type="date"] { color-scheme: light; }
+:root[data-theme="dia"] .shadow-black\/30 { --tw-shadow-color: rgb(16 35 27 / 0.14); }
+
+/* Blocos fixos escuros: hero fotográfico, rodapé e topo do torneio */
+:root[data-theme="dia"] .tema-fixo-escuro { color: #f8f7f4; }
+:root[data-theme="dia"] .tema-fixo-escuro .text-\[\#F8F7F4\],
+:root[data-theme="dia"] .tema-fixo-escuro .text-white { color: #f8f7f4; }
+:root[data-theme="dia"] .tema-fixo-escuro .text-\[\#E4E4E7\],
+:root[data-theme="dia"] .tema-fixo-escuro .text-\[\#D4D4D8\],
+:root[data-theme="dia"] .tema-fixo-escuro .text-zinc-100 { color: #e4e4e7; }
+:root[data-theme="dia"] .tema-fixo-escuro .text-\[\#A1A1AA\] { color: #c9c9cf; }
+:root[data-theme="dia"] .tema-fixo-escuro .text-\[\#71717A\] { color: #a1a1aa; }
+:root[data-theme="dia"] .tema-fixo-escuro .text-\[\#A3E635\],
+:root[data-theme="dia"] .tema-fixo-escuro .text-\[\#d9f99d\] { color: #a3e635; }
+:root[data-theme="dia"] .tema-fixo-escuro .hover\:text-\[\#F8F7F4\]:hover { color: #f8f7f4; }
+:root[data-theme="dia"] .tema-fixo-escuro .hover\:text-\[\#A3E635\]:hover { color: #a3e635; }
+:root[data-theme="dia"] .tema-fixo-escuro .bg-\[\#0A0A0A\] { background-color: #0a0a0a; }
+:root[data-theme="dia"] .tema-fixo-escuro .bg-\[\#0A0A0A\]\/80 { background-color: rgb(10 10 10 / 0.8); }
+:root[data-theme="dia"] .tema-fixo-escuro .bg-white\/5 { background-color: rgb(255 255 255 / 0.05); }
+:root[data-theme="dia"] .tema-fixo-escuro .bg-white\/6 { background-color: rgb(255 255 255 / 0.06); }
+:root[data-theme="dia"] .tema-fixo-escuro .bg-white\/8 { background-color: rgb(255 255 255 / 0.08); }
+:root[data-theme="dia"] .tema-fixo-escuro .bg-white\/10 { background-color: rgb(255 255 255 / 0.1); }
+:root[data-theme="dia"] .tema-fixo-escuro .border-white\/10,
+:root[data-theme="dia"] .tema-fixo-escuro .border-white\/12,
+:root[data-theme="dia"] .tema-fixo-escuro .border-white\/15 { border-color: rgb(255 255 255 / 0.13); }
+:root[data-theme="dia"] .tema-fixo-escuro input::placeholder,
+:root[data-theme="dia"] .tema-fixo-escuro textarea::placeholder { color: rgb(255 255 255 / 0.45); }

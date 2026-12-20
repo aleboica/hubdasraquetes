@@ -10,12 +10,11 @@ import {
   Loader2,
   MapPin,
   MessageCircle,
-  MousePointerClick,
   PencilLine,
-  Tag,
   Trophy,
 } from 'lucide-react';
 import { useToast } from '@/contexts/ToastContext';
+import { useTheme } from '@/contexts/theme-context';
 import { neon } from '@/lib/neon';
 import { ESPORTE_ESTILOS } from '@/lib/constants';
 import {
@@ -25,6 +24,7 @@ import {
   formatTimestampBR,
   trackInscricaoClick,
   trackWhatsAppShare,
+  limparDescricaoPublica
 } from '@/lib/torneios';
 import { cn, sanitizeExternalUrl } from '@/lib/utils';
 import type { Torneio } from '@/types/database';
@@ -40,6 +40,7 @@ import {
 export default function TorneioDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { showToast } = useToast();
+  const { isDark, toggleTheme } = useTheme();
 
   const [torneio, setTorneio] = useState<Torneio | null>(null);
   const [relacionados, setRelacionados] = useState<Torneio[]>([]);
@@ -78,7 +79,19 @@ export default function TorneioDetailPage() {
         .limit(12);
 
       if (relData) {
-        const all = relData as Torneio[];
+        // Só torneios que ainda vão começar: se já começou (inclusive
+        // hoje), a inscrição fechou e ele não aparece como relacionado.
+        const hojeISO = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'America/Sao_Paulo',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+        }).format(new Date());
+        const all = (relData as Torneio[]).filter((t) => {
+          if (t.data_inicio <= hojeISO) return false;
+          if (t.prazo_inscricao && t.prazo_inscricao < hojeISO) return false;
+          return true;
+        });
         const prioritized = [
           ...all.filter((t) => t.esporte === loaded.esporte || t.estado === loaded.estado),
           ...all.filter((t) => t.esporte !== loaded.esporte && t.estado !== loaded.estado),
@@ -126,7 +139,7 @@ export default function TorneioDetailPage() {
   if (loading) {
     return (
       <div className="min-h-[100dvh] bg-[#0A0A0A] text-[#F8F7F4]">
-        <Navbar />
+        <Navbar isDark={isDark} onToggleTheme={toggleTheme} />
         <main className="mx-auto flex max-w-6xl items-center justify-center px-4 py-32">
           <Loader2 className="h-8 w-8 animate-spin text-[#A3E635]" />
         </main>
@@ -137,7 +150,7 @@ export default function TorneioDetailPage() {
   if (notFound || !torneio) {
     return (
       <div className="min-h-[100dvh] bg-[#0A0A0A] text-[#F8F7F4]">
-        <Navbar />
+        <Navbar isDark={isDark} onToggleTheme={toggleTheme} />
         <main className="mx-auto max-w-xl px-4 py-28 text-center">
           <h1 className="text-2xl font-bold text-[#F8F7F4]">Torneio não encontrado</h1>
           <p className="mt-2 text-sm text-[#A1A1AA]">
@@ -155,17 +168,63 @@ export default function TorneioDetailPage() {
   }
 
   const estilo = ESPORTE_ESTILOS[torneio.esporte] ?? ESPORTE_ESTILOS['Beach Tennis'];
-  const safeBanner = sanitizeExternalUrl(torneio.imagem_url);
+  const FOTOS_MODALIDADE: Record<string, string> = {
+    'Beach Tennis': '/assets/img/esportes/beach-tennis.svg',
+    'Tênis': '/assets/img/esportes/tenis.svg',
+    Padel: '/assets/img/esportes/padel.svg',
+    Pickleball: '/assets/img/esportes/pickleball.svg',
+  };
+  const safeBanner =
+    sanitizeExternalUrl(torneio.imagem_url) ??
+    FOTOS_MODALIDADE[torneio.esporte] ??
+    FOTOS_MODALIDADE['Beach Tennis'];
   const safeInscricaoUrl = sanitizeExternalUrl(torneio.link_inscricao);
   const whatsAppUrl = buildWhatsAppShareUrl(torneio);
   const mapsQuery = encodeURIComponent(
     `${torneio.local_nome} ${torneio.endereco || ''} ${torneio.cidade} ${torneio.estado} Brasil`
   );
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
+  const hojeDetalheISO = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+  // Cidade genérica "Brasil" (ex.: COBRAPA sem cidade na fonte) não é
+  // cidade: mostra só a UF, sem inventar. Local "Brasil - UF" idem.
+  const cidadeReal =
+    torneio.cidade && torneio.cidade.trim().toLowerCase() !== 'brasil' ? torneio.cidade : '';
+  const cidadeUf = cidadeReal ? `${cidadeReal} - ${torneio.estado}` : torneio.estado;
+  const localBruto = (torneio.local_nome || '').trim();
+  const localEfetivo =
+    /^brasil(\s*[-/]\s*[a-z]{2})?$/i.test(localBruto) || /^hub\s+[a-z0-9_-]+$/i.test(localBruto)
+      ? ''
+      : localBruto;
+  const localNorm = localEfetivo.toLowerCase();
+  const localSemDuplicarCidade =
+    !localEfetivo ||
+    localNorm === cidadeUf.toLowerCase() ||
+    (cidadeReal && localNorm === cidadeReal.trim().toLowerCase())
+      ? cidadeUf
+      : localEfetivo;
+  const cidadeLinha =
+    localSemDuplicarCidade === cidadeUf ||
+    (cidadeReal && localNorm.includes(cidadeReal.trim().toLowerCase()))
+      ? ''
+      : cidadeUf;
+  // Já começou (inclusive hoje) = inscrição encerrada: banner no topo
+  // e sem botão de inscrição, mesmo acessando por link direto.
+  const inscricaoEncerrada =
+    torneio.status !== 'publicado' ||
+    torneio.data_inicio <= hojeDetalheISO ||
+    Boolean(torneio.prazo_inscricao && torneio.prazo_inscricao < hojeDetalheISO);
 
   return (
-    <div className="min-h-[100dvh] bg-[#0A0A0A] pt-16 pb-24 text-[#F8F7F4] lg:pb-14">
-      <Navbar />
+    <div className={cn(
+        'min-h-[100dvh] pt-24 pb-24 transition-colors lg:pb-14',
+        isDark ? 'bg-[#0A0A0A] text-[#F8F7F4]' : 'bg-[#F6F7F2] text-[#10231B]'
+      )}>
+      <Navbar isDark={isDark} onToggleTheme={toggleTheme} />
 
       <main className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:px-6 lg:px-8">
         <div>
@@ -178,26 +237,27 @@ export default function TorneioDetailPage() {
           </Link>
         </div>
 
+        {inscricaoEncerrada && (
+          <p role="status" className="rounded-2xl border border-red-400/35 bg-red-500/12 px-4 py-3 text-sm font-semibold text-red-300">
+            Inscrições encerradas para este torneio. Veja outros torneios abertos no calendário.
+          </p>
+        )}
+
         <div className="grid gap-6 lg:grid-cols-12">
           {/* Coluna principal */}
           <div className="space-y-6 lg:col-span-8">
             <div className="overflow-hidden rounded-3xl border border-white/12 bg-[#18181B]">
               <div
                 className={cn(
-                  'relative min-h-[210px] w-full overflow-hidden p-6 text-[#F8F7F4] sm:p-8',
-                  !safeBanner && 'court-grid-bg'
+                  'tema-fixo-escuro relative min-h-[210px] w-full overflow-hidden bg-[#0A0A0A] p-6 text-[#F8F7F4] sm:p-8',
                 )}
               >
-                {safeBanner && (
-                  <>
-                    <img
-                      src={safeBanner}
-                      alt={torneio.titulo}
-                      className="absolute inset-0 h-full w-full object-cover"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#0A0A0A] via-[#0A0A0A]/65 to-[#0A0A0A]/30" />
-                  </>
-                )}
+                <img
+                  src={safeBanner}
+                  alt={`Foto de ${torneio.esporte}`}
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0A0A0A] via-[#0A0A0A]/65 to-[#0A0A0A]/30" />
 
                 <div className="relative z-10 flex h-full flex-col justify-between gap-6">
                   <div className="flex flex-wrap items-center gap-2">
@@ -254,12 +314,14 @@ export default function TorneioDetailPage() {
                       Local e Cidade
                     </p>
                     <p className="mt-0.5 text-sm font-semibold text-[#F8F7F4]">
-                      {torneio.local_nome}
+                      {localSemDuplicarCidade}
                     </p>
-                    <p className="text-xs text-[#A1A1AA]">
-                      {torneio.cidade} - {torneio.estado}
-                      {torneio.endereco ? ` · ${torneio.endereco}` : ''}
-                    </p>
+                    {cidadeLinha && (
+                      <p className="text-xs text-[#A1A1AA]">
+                        {cidadeLinha}
+                        {torneio.endereco ? ` · ${torneio.endereco}` : ''}
+                      </p>
+                    )}
                     <a
                       href={mapsUrl}
                       target="_blank"
@@ -272,21 +334,6 @@ export default function TorneioDetailPage() {
                   </div>
                 </div>
 
-                {torneio.valor_inscricao && (
-                  <div className="flex items-start gap-3 rounded-2xl border border-white/10 bg-[#0A0A0A]/75 p-4">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#18181B] text-[#A3E635]">
-                      <Tag className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#71717A]">
-                        Valor da Inscrição
-                      </p>
-                      <p className="mt-0.5 text-sm font-semibold text-[#F8F7F4]">
-                        {torneio.valor_inscricao}
-                      </p>
-                    </div>
-                  </div>
-                )}
 
                 {torneio.premiacao && (
                   <div className="flex items-start gap-3 rounded-2xl border border-white/10 bg-[#0A0A0A]/75 p-4">
@@ -348,8 +395,8 @@ export default function TorneioDetailPage() {
                   Sobre o torneio
                 </h2>
                 <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-[#D4D4D8]">
-                  {torneio.descricao ||
-                    'Consulte o regulamento completo, horários das chaves e demais informações diretamente no site oficial de inscrição.'}
+                  {limparDescricaoPublica(torneio.descricao) ||
+                    'Consulte o regulamento completo, horários das chaves e demais informações diretamente na página oficial de inscrição.'}
                 </p>
               </div>
             </div>
@@ -360,15 +407,15 @@ export default function TorneioDetailPage() {
             <div className="sticky top-22 rounded-3xl border border-white/12 bg-[#18181B] p-6 space-y-4">
               <div>
                 <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#71717A]">
-                  Página oficial via {torneio.plataforma_origem}
+                  Inscrição oficial
                 </p>
                 <p className="mt-1 text-base font-bold text-[#F8F7F4]">
-                  {torneio.valor_inscricao || 'Confira valores e regulamento oficial'}
+                  Confira valores e regulamento na página oficial
                 </p>
               </div>
 
               <div className="space-y-2.5">
-                {safeInscricaoUrl ? (
+                {safeInscricaoUrl && !inscricaoEncerrada ? (
                   <>
                     <a
                       href={safeInscricaoUrl}
@@ -377,16 +424,16 @@ export default function TorneioDetailPage() {
                       onClick={() => void handleInscricao()}
                       className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#A3E635] px-4 text-sm font-bold text-[#0A0A0A] transition-colors hover:bg-[#84CC16]"
                     >
-                      Página oficial do torneio
+                      Inscrição oficial
                       <ExternalLink className="h-4 w-4" />
                     </a>
                     <p className="text-center text-[11px] leading-relaxed text-[#71717A]">
-                      Abre a página pública da etapa em {torneio.plataforma_origem} sem exigir login para consulta.
+                      Abre a página oficial de inscrição do torneio.
                     </p>
                   </>
                 ) : (
                   <Button className="h-12 w-full" disabled>
-                    Link indisponível
+                    {inscricaoEncerrada ? 'Inscrições encerradas' : 'Link indisponível'}
                   </Button>
                 )}
 
@@ -431,22 +478,6 @@ export default function TorneioDetailPage() {
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-2 rounded-xl border border-white/10 bg-[#0A0A0A]/75 p-3 text-center">
-                <div>
-                  <p className="flex items-center justify-center gap-1 font-display text-base font-bold text-[#F8F7F4]">
-                    <MousePointerClick className="h-4 w-4 text-[#A3E635]" />
-                    {torneio.cliques_inscricao}
-                  </p>
-                  <p className="text-[11px] text-[#71717A]">Cliques em inscrição</p>
-                </div>
-                <div>
-                  <p className="flex items-center justify-center gap-1 font-display text-base font-bold text-[#F8F7F4]">
-                    <MessageCircle className="h-4 w-4 text-[#A3E635]" />
-                    {torneio.compartilhamentos_whatsapp}
-                  </p>
-                  <p className="text-[11px] text-[#71717A]">Envios no WhatsApp</p>
-                </div>
-              </div>
             </div>
           </aside>
         </div>
@@ -464,7 +495,7 @@ export default function TorneioDetailPage() {
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
               {relacionados.map((rel) => (
-                <TorneioCard key={rel.id} torneio={rel} />
+                <TorneioCard key={rel.id} torneio={rel} isDark={isDark} />
               ))}
             </div>
           </section>
@@ -484,7 +515,7 @@ export default function TorneioDetailPage() {
             <MessageCircle className="h-4 w-4 text-[#A3E635]" />
             Chamar Dupla
           </a>
-          {safeInscricaoUrl && (
+          {safeInscricaoUrl && !inscricaoEncerrada && (
             <a
               href={safeInscricaoUrl}
               target="_blank"
@@ -492,7 +523,7 @@ export default function TorneioDetailPage() {
               onClick={() => void handleInscricao()}
               className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#A3E635] px-3 text-xs font-bold text-[#0A0A0A]"
             >
-              Página oficial
+              Inscrição oficial
               <ExternalLink className="h-4 w-4" />
             </a>
           )}
