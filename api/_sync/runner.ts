@@ -5,6 +5,7 @@ import {
   upsertTorneios,
 } from './db.js';
 import { getMinActiveDateISO } from './normalizer.js';
+import { coletarTorneiosCbbtSpbt } from './sources/cbbtSpbt.js';
 import { coletarTorneiosCobrapa } from './sources/cobrapa.js';
 import { coletarTorneiosCsvFeeds } from './sources/csvFeed.js';
 import { coletarTorneiosItfBeachTennis } from './sources/itfBeachTennis.js';
@@ -12,9 +13,12 @@ import { coletarTorneiosFip, coletarTorneiosItfWorldTennis, coletarTorneiosTourn
 import { coletarTorneiosLetzPlayAuto } from './sources/letzPlayAuto.js';
 import { coletarTorneiosOTicketPlay } from './sources/oticketPlay.js';
 import { coletarTorneiosPickleballIntegrado } from './sources/pickleballIntegrado.js';
+import { coletarTorneiosProTorneios } from './sources/proTorneios.js';
+import { coletarTorneiosRankedIn } from './sources/rankedIn.js';
 import { coletarTorneiosRankingBt } from './sources/rankingBt.js';
 import { coletarTorneiosSympla } from './sources/sympla.js';
 import { coletarTorneiosTenisIntegrado } from './sources/tenisIntegrado.js';
+import { coletarTorneiosTicketSports } from './sources/ticketSports.js';
 import { coletarTorneiosTorneioJa } from './sources/torneioJa.js';
 import type { SyncRunReport, SyncSourceSummary, TorneioNormalizado } from './types.js';
 
@@ -86,6 +90,26 @@ export async function executarSincronizacaoCompleta(
       nome: 'Sympla (público)',
       slug: 'sympla',
       executar: () => coletarTorneiosSympla(50),
+    },
+    {
+      nome: 'Ticket Sports (web pública)',
+      slug: 'ticket_sports',
+      executar: () => coletarTorneiosTicketSports(20),
+    },
+    {
+      nome: 'RankedIn (Brasil público)',
+      slug: 'rankedin',
+      executar: () => coletarTorneiosRankedIn(),
+    },
+    {
+      nome: 'CBBT / SPBT Tour (calendário público)',
+      slug: 'cbbt_spbt',
+      executar: () => coletarTorneiosCbbtSpbt(),
+    },
+    {
+      nome: 'Pró Torneios (páginas públicas)',
+      slug: 'pro_torneios',
+      executar: () => coletarTorneiosProTorneios(16),
     },
   ];
 
