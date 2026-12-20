@@ -18,7 +18,7 @@ respeitando robots.txt e com ritmo razoável de requisições.
 | OTicket Play | API pública de eventos | 06:00 |
 | Ranking BT | listagem pública (link LetzPlay) | 06:00 |
 | Sympla | busca pública por termos de raquete | 06:00 |
-| LetzPlay | hubs públicos `letzplay.me/<hub>/tournaments?filter=open` em rotação de 2 dias (115 hubs conhecidos, federações/circuitos todo dia, página 2 nos prioritários), detalhe só de torneio com inscrição aberta; descarta já começado, prazo vencido e fechado para membros | 06:20 |
+| LetzPlay | hubs públicos `letzplay.me/<hub>/tourneys` em rotação de 2 dias (115 hubs conhecidos, federações/circuitos todo dia), 1 requisição por hub, concorrência 2 e retry lento dos bloqueados (Cloudflare responde 403 a rajada de IP de datacenter; `tournaments?filter=open` lista categorias, não torneios — não usar), detalhe só de torneio com inscrição aberta; descarta já começado, prazo vencido e fechado para membros | 06:20 |
 
 Fonte que retorna 0 ou falha gera log `parcial`/`erro` com ALERTA no painel
 `/sincronizar` — nunca "ok" silencioso.
