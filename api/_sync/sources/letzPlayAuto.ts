@@ -211,6 +211,7 @@ export async function coletarTorneiosLetzPlayAuto(
 
   let hubsOk = 0;
   let hubsFalha = 0;
+  const hubsLidos: string[] = [];
   const candidatos = new Map<string, LinkTorneioLetzPlay>();
 
   await emLotes(hubs, 4, pausaMs, async (hub) => {
@@ -220,6 +221,7 @@ export async function coletarTorneiosLetzPlayAuto(
       return;
     }
     hubsOk += 1;
+    hubsLidos.push(hub);
     for (const link of extrairLinksTorneiosHub(html)) {
       // Só detalhe de torneio com categoria em andamento (inscrição aberta);
       // card sem essa informação também é tentado, o detalhe decide.
@@ -242,7 +244,7 @@ export async function coletarTorneiosLetzPlayAuto(
   let detalhesFalha = 0;
 
   await emLotes(listaCandidatos, 4, pausaMs, async (link) => {
-    const html = await fetchHtml(link.url, fetchImpl);
+    const html = await fetchHtml(link.url.replace('https://letzplay.me/', 'https://embed.letzplay.me/'), fetchImpl);
     if (!html) {
       detalhesFalha += 1;
       return;
@@ -303,6 +305,7 @@ export async function coletarTorneiosLetzPlayAuto(
     `${listaCandidatos.length} páginas de detalhe lidas (${detalhesFalha} falhas), ` +
     `${itens.length} torneios futuros abertos ao público; ` +
     `descartados: ${jaComecados} já começados/prazo vencido, ${fechadosMembros} fechados para membros, ` +
+    `hubs lidos: ${hubsLidos.join(', ')}. ` +
     `${semEsporte} sem modalidade identificável. Hubs em rotação diária (${HUBS_CONHECIDOS_LETZPLAY.length} conhecidos).`;
 
   return { itens, detalhes };
