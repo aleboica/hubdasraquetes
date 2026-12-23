@@ -31,3 +31,6 @@ coletor_letzplay.py*
 *.njsproj
 *.sln
 *.sw?
+
+# Ícones PWA gerados no build (scripts/gerar-icones-pwa.mjs)
+public/icons/*.png

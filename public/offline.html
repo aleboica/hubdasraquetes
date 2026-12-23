@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0A0A0A" />
+    <title>Hub das Raquetes — sem conexão</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #0a0a0a;
+        color: #f8f7f4;
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        text-align: center;
+        padding: 24px;
+        box-sizing: border-box;
+      }
+      img { width: 96px; height: 96px; border-radius: 22px; }
+      h1 { font-size: 1.4rem; margin: 20px 0 8px; }
+      p { color: #a1a1aa; margin: 0 0 24px; line-height: 1.5; }
+      button {
+        background: #a3e635;
+        color: #0a0a0a;
+        border: 0;
+        border-radius: 999px;
+        padding: 12px 28px;
+        font-size: 1rem;
+        font-weight: 700;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/icons/icon-192.png" alt="Hub das Raquetes" />
+      <h1>Você está sem conexão</h1>
+      <p>Os torneios são atualizados diariamente e precisam de internet.<br />Confira sua conexão e tente de novo.</p>
+      <button type="button" onclick="window.location.reload()">Tentar de novo</button>
+    </main>
+  </body>
+</html>

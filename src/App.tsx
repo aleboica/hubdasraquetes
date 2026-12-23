@@ -4,6 +4,7 @@ import { Loader2 } from 'lucide-react';
 import { ToastProvider } from '@/contexts/ToastContext';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import HomePage from '@/pages/HomePage';
+import { InstallApp } from '@/components/InstallApp';
 
 const TorneioDetailPage = lazy(() => import('@/pages/TorneioDetailPage'));
 const SincronizarPage = lazy(() => import('@/pages/SincronizarPage'));
@@ -33,6 +34,7 @@ export default function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
+        <InstallApp />
       </BrowserRouter>
     </ToastProvider>
     </ThemeProvider>
