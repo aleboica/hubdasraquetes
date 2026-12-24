@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Bell,
@@ -43,10 +43,11 @@ import {
 import { fotosDaLista } from '@/lib/fotos-esporte';
 import {
   classificarCidadeSP,
-  ehElegivelVitrineSP,
   zonaDaCidadeSP,
   type RegiaoSPFiltro,
 } from '@/lib/regiao-sp';
+import { escolherDestaqueSemanal } from '@/lib/destaque-semanal';
+import { ligarMovimentoCards, virarCardsAoFiltrar } from '@/lib/movimento-cards';
 import type { Torneio } from '@/types/database';
 import { Navbar } from '@/components/Navbar';
 import { TorneioCard } from '@/components/TorneioCard';
@@ -56,6 +57,7 @@ import { RadarAlertasSection } from '@/components/RadarAlertasSection';
 import { OrganizadoresSection } from '@/components/OrganizadoresSection';
 import { RodapeLegal } from '@/components/RodapeLegal';
 import { DestaqueSemana } from '@/components/DestaqueSemana';
+import { HeroAnimado } from '@/components/HeroAnimado';
 import { QuemSomosSection } from '@/components/QuemSomosSection';
 import { EnvioRapidoTorneioModal } from '@/components/EnvioRapidoTorneioModal';
 import { ConviteIaTorneioPanel } from '@/components/AssistenteGeminiSection';
@@ -80,39 +82,6 @@ const FORMATOS_TORNEIO = [
 
 const LUGARES_STORAGE_KEY = 'hub_raquetes_lugares_procurados_v1';
 
-/** Fotos dos 4 esportes (hero em faixas diagonais, direção B). */
-const FOTOS_ESPORTES: { esporte: Esporte; src: string; alt: string; posicao: string }[] = [
-  {
-    esporte: 'Beach Tennis',
-    src: '/assets/img/esportes/beach-tennis.svg',
-    alt: 'Jogador de Beach Tennis na areia',
-    posicao: 'object-[50%_30%]',
-  },
-  {
-    esporte: 'Tênis',
-    src: '/assets/img/esportes/tenis.svg',
-    alt: 'Jogador de Tênis no saibro',
-    // No desktop a borda diagonal cortava a raquete: janela mais à
-    // esquerda empurra a foto para a direita e a raquete aparece inteira.
-    posicao: 'object-[38%_30%] lg:object-[16%_30%]',
-  },
-  {
-    esporte: 'Padel',
-    src: '/assets/img/esportes/padel.svg',
-    alt: 'Jogador de Padel em quadra de vidro',
-    // Raquete encostada na diagonal direita no desktop: janela mais à
-    // direita traz a raquete para dentro da faixa.
-    posicao: 'object-[55%_30%] lg:object-[74%_30%]',
-  },
-  {
-    esporte: 'Pickleball',
-    src: '/assets/img/esportes/pickleball.svg',
-    alt: 'Jogador de Pickleball com a bola amarela',
-    // Paddle na mão esquerda, baixo: janela à esquerda e um pouco
-    // abaixo para ele ficar visível no desktop.
-    posicao: 'object-[50%_35%] lg:object-[26%_44%]',
-  },
-];
 
 interface LugarProcurado {
   id: string;
@@ -211,20 +180,6 @@ function hojeSaoPauloISO(): string {
   const mm = String(h.getMonth() + 1).padStart(2, '0');
   const dd = String(h.getDate()).padStart(2, '0');
   return `${h.getFullYear()}-${mm}-${dd}`;
-}
-
-/**
- * Regra da vitrine: só torneio que ainda vai começar. Se já começou
- * (inclusive começando hoje), a inscrição já fechou e ele sai do site.
- * Também sai quem tem prazo de inscrição vencido.
- */
-function inscricaoAberta(
-  t: Pick<Torneio, 'data_inicio' | 'prazo_inscricao'>,
-  today: Date
-): boolean {
-  if (parseLocalDate(t.data_inicio) <= today) return false;
-  if (t.prazo_inscricao && parseLocalDate(t.prazo_inscricao) < today) return false;
-  return true;
 }
 
 /** Rótulo da faixa de data: Hoje, Amanhã ou "sáb · 10 de jan". */
@@ -489,46 +444,13 @@ export default function HomePage() {
     };
   }, [torneios, estadoFiltro, esporteFiltro]);
 
-  // Destaque da semana: torneio da Capital (inclui Cotia) ou da Grande SP que ainda
-  // vai começar, escolhido deterministicamente pela semana ISO (mesmo
-  // torneio para todo mundo na semana, troca na seguinte). Entre os mais
-  // completos (arena/endereço, categorias, premiação, imagem).
-  const torneioDestaque = useMemo(() => {
-    const today = hojeSaoPaulo();
-    const elegiveis = torneios.filter((t) => {
-      if (t.estado !== ESTADO_PADRAO) return false;
-      if (!ehElegivelVitrineSP(t.cidade)) return false;
-      return inscricaoAberta(t, today);
-    });
-    if (elegiveis.length === 0) return null;
-    const completude = (t: Torneio) =>
-      (t.local_nome &&
-      t.local_nome.trim().toLowerCase() !== `${t.cidade} - ${t.estado}`.toLowerCase()
-        ? 2
-        : 0) +
-      (t.endereco ? 2 : 0) +
-      Math.min(t.categorias?.length ?? 0, 4) +
-      (t.premiacao ? 2 : 0) +
-      (t.imagem_url ? 2 : 0) +
-      (t.prazo_inscricao ? 1 : 0);
-    const pool = [...elegiveis]
-      .sort(
-        (a, b) =>
-          completude(b) - completude(a) ||
-          a.data_inicio.localeCompare(b.data_inicio) ||
-          a.id.localeCompare(b.id)
-      )
-      .slice(0, 12);
-    // Semana ISO em America/Sao_Paulo (hojeSaoPaulo já é a data local).
-    const quinta = new Date(today);
-    quinta.setDate(today.getDate() + 4 - (today.getDay() || 7));
-    const inicioAno = new Date(quinta.getFullYear(), 0, 1);
-    const semana = Math.ceil(((quinta.getTime() - inicioAno.getTime()) / 86_400_000 + 1) / 7);
-    const seed = `${quinta.getFullYear()}-W${semana}`;
-    let hash = 0;
-    for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
-    return pool[hash % pool.length];
-  }, [torneios]);
+  // Torneio destaque automático: só cidade de São Paulo, capital,
+  // trocando toda segunda-feira por outro torneio da capital
+  // (regra em lib/destaque-semanal). Sem elegível na capital, some.
+  const torneioDestaque = useMemo(
+    () => escolherDestaqueSemanal(torneios, hojeSaoPaulo()),
+    [torneios]
+  );
 
   const torneiosFiltrados = useMemo(() => {
     const termoNome = normalizarBusca(nomeFiltro);
@@ -760,6 +682,18 @@ export default function HomePage() {
   // card isolado; o botão "Carregar mais" conta a partir daqui.
   const totalMostrados = gruposPorData.reduce((soma, g) => soma + g.torneios.length, 0);
 
+  // Movimento 3D cinematográfico dos cards (só movimento, desenho igual).
+  useEffect(() => ligarMovimentoCards(), []);
+  const primeiroFiltroRef = useRef(true);
+  useEffect(() => {
+    if (primeiroFiltroRef.current) {
+      primeiroFiltroRef.current = false;
+      return;
+    }
+    const id = window.requestAnimationFrame(() => virarCardsAoFiltrar());
+    return () => window.cancelAnimationFrame(id);
+  }, [esporteFiltro]);
+
   /** Quantos filtros do painel avançado estão ativos (badge do botão). */
   const filtrosAvancadosAtivos =
     (periodoFiltro !== 'todos' ? 1 : 0) +
@@ -884,87 +818,15 @@ export default function HomePage() {
         onEnviarTorneio={abrirNovoEnvioRapido}
       />
 
-      {/* 01 · HERO DIREÇÃO B: FAIXAS DIAGONAIS DOS 4 ESPORTES */}
-      <section
-        className={cn(
-          'relative overflow-hidden border-b pt-[7.5rem] sm:pt-24',
-          isDark
-            ? 'border-white/10 bg-[#0A0A0A] text-[#F8F7F4]'
-            : 'border-[#10231B]/10 bg-[#EFF4E4] text-[#10231B]'
-        )}
-      >
-        {/* Brilho limão de fundo */}
-        <div
-          className={cn(
-            'pointer-events-none absolute -top-32 -left-32 h-80 w-80 rounded-full blur-3xl',
-            isDark ? 'bg-[#A3E635]/14' : 'bg-[#A3E635]/35'
-          )}
-          aria-hidden="true"
-        />
-        <div className="relative mx-auto grid max-w-7xl lg:grid-cols-[0.7fr_1fr]">
-          {/* Texto + logo */}
-          <div className="flex flex-col justify-center gap-5 px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
-            <img
-              src={
-                isDark
-                  ? '/assets/logo/logo-horizontal-escuro.svg'
-                  : '/assets/logo/logo-horizontal-claro.svg'
-              }
-              alt="Hub das Raquetes"
-              className="h-16 w-auto select-none self-start object-contain sm:h-20"
-            />
-            <h1 className="font-display max-w-xl text-4xl leading-[1.05] font-bold tracking-tight sm:text-6xl">
-              Todos os torneios de raquete do Brasil em{' '}
-              <span className={isDark ? 'text-[#A3E635]' : 'text-[#3E7C0F]'}>um só lugar.</span>
-            </h1>
-            <p
-              className={cn(
-                'max-w-lg text-base leading-relaxed sm:text-lg',
-                isDark ? 'text-zinc-300' : 'text-[#3D5245]'
-              )}
-            >
-              Beach Tennis, Tênis, Padel e Pickleball. Filtre por cidade, data e formato,
-              chame sua dupla no WhatsApp e acesse a inscrição oficial.
-            </p>
-          </div>
-
-          {/* Faixas diagonais com foto de cada esporte */}
-          <div
-            className="tema-fixo-escuro relative flex h-52 gap-1.5 overflow-hidden px-4 pb-6 sm:h-64 sm:px-6 lg:h-auto lg:min-h-[560px] lg:px-0 lg:py-0"
-            aria-hidden="true"
-          >
-            {FOTOS_ESPORTES.map((foto, i) => (
-              <div
-                key={foto.esporte}
-                className={cn(
-                  'group relative flex-1 -skew-x-6 overflow-hidden rounded-xl bg-gradient-to-b from-[#1B2A12] to-[#0A0A0A] lg:rounded-none',
-                  i === 0 && 'lg:-ml-6',
-                  i === FOTOS_ESPORTES.length - 1 && 'lg:-mr-6'
-                )}
-              >
-                <img
-                  src={foto.src}
-                  alt=""
-                  loading={i === 0 ? 'eager' : 'lazy'}
-                  className={cn(
-                    'absolute inset-0 h-full w-full skew-x-6 scale-[1.15] object-cover opacity-90 lg:scale-[1.04]',
-                    foto.posicao
-                  )}
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/10" />
-                <span
-                  className={cn(
-                    'absolute bottom-3 -translate-x-1/2 skew-x-6 rounded-full bg-black/55 px-1.5 py-1 text-center font-mono text-[9px] leading-tight font-bold tracking-wide sm:px-2.5 sm:text-xs sm:tracking-wider text-[#A3E635] uppercase backdrop-blur-sm sm:text-xs',
-                    i === 0 ? 'left-[64%]' : 'left-1/2'
-                  )}
-                >
-                  {foto.esporte}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+      {/* Hero aprovado: jogadores jogando em vídeo, bolinha em jogo */}
+      <HeroAnimado
+        isDark={isDark}
+        esporteFiltro={esporteFiltro}
+        onSelecionarEsporte={(esp) => {
+          setEsporteFiltro(esp);
+          scrollToCalendario();
+        }}
+      />
 
       {torneioDestaque && (
         <DestaqueSemana torneio={torneioDestaque} hoje={hojeSaoPaulo()} isDark={isDark} />
@@ -1828,7 +1690,7 @@ export default function HomePage() {
                       aria-hidden="true"
                     />
                   </div>
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  <div className="grade-cards-3d grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                     {grupo.torneios.map((torneio) => (
                       <TorneioCard
                         key={torneio.id}

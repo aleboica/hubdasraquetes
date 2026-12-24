@@ -189,15 +189,16 @@ export function TorneioCard({
 
   return (
     <article
+      data-card-3d
       onMouseMove={handleMouseMove}
       className={cn(
-        'spotlight-card group flex h-full flex-col overflow-hidden rounded-2xl border bg-[#141417] text-[#F8F7F4] shadow-lg transition-all duration-200 hover:-translate-y-1 hover:bg-[#1B1B1F] hover:shadow-2xl',
+        'spotlight-card group relative flex h-full flex-col rounded-2xl border bg-[#141417] text-[#F8F7F4] shadow-lg transition-colors duration-200 hover:bg-[#1B1B1F]',
         isDark ? 'border-[#A3E635]/25' : 'border-[#3E7C0F]/30',
         isUltimasVagas && 'ring-1 ring-amber-400/50'
       )}
     >
       {/* Foto da modalidade (direção B) */}
-      <div className="tema-fixo-escuro relative h-24 shrink-0 overflow-hidden bg-gradient-to-br from-[#1B2A12] to-[#0A0A0A] sm:h-28">
+      <div className="card-foto-3d tema-fixo-escuro relative h-24 shrink-0 overflow-hidden rounded-t-2xl bg-gradient-to-br from-[#1B2A12] to-[#0A0A0A] sm:h-28">
         <img
           src={fotoSrc ?? fotoDoTorneio(torneio)}
           alt=""
@@ -205,17 +206,17 @@ export function TorneioCard({
           className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
-        <span className="absolute bottom-2.5 left-4 inline-flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1 text-xs font-bold text-white backdrop-blur-sm">
+        <span className="card-selo-esporte absolute bottom-2.5 left-4 inline-flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1 text-xs font-bold text-white backdrop-blur-sm">
           <span className={cn('h-2 w-2 rounded-full', estilo.dot)} />
           {torneio.esporte}
         </span>
-        <span className="absolute right-4 bottom-2.5 rounded-full bg-[#A3E635] px-2.5 py-1 font-mono text-[11px] font-bold tracking-wide text-[#0A0A0A] uppercase">
+        <span className={`card-selo-data absolute right-4 bottom-2.5 rounded-full bg-[#A3E635] ${isUltimasVagas ? 'card-selo-data--perto' : ''} px-2.5 py-1 font-mono text-[11px] font-bold tracking-wide text-[#0A0A0A] uppercase`}>
           {calBadge.dias} {calBadge.mes}
         </span>
       </div>
 
       {/* Corpo principal */}
-      <div className="relative z-10 flex flex-1 flex-col p-4">
+      <div className="card-corpo-3d relative z-10 flex flex-1 flex-col p-4">
         {/* Linha superior: Status de Vagas */}
         <div className="mb-3 flex items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -263,7 +264,7 @@ export function TorneioCard({
         <div className="flex items-start gap-4">
           <div
             className={cn(
-              'flex w-[68px] shrink-0 flex-col items-center justify-center rounded-2xl border-2 px-2 py-2 text-center',
+              'card-data-3d flex w-[68px] shrink-0 flex-col items-center justify-center rounded-2xl border-2 px-2 py-2 text-center',
               isDark
                 ? 'border-[#A3E635]/40 bg-[#A3E635]/10'
                 : 'border-[#3E7C0F]/35 bg-[#A3E635]/20'
@@ -290,7 +291,7 @@ export function TorneioCard({
 
           <div className="min-w-0 flex-1">
             {previewMode ? (
-              <h3 className="line-clamp-2 text-base font-bold leading-snug text-[#F8F7F4] sm:text-lg">
+              <h3 className="card-titulo-3d line-clamp-2 text-base font-bold leading-snug text-[#F8F7F4] sm:text-lg">
                 {torneio.titulo}
               </h3>
             ) : onQuickView ? (
@@ -299,13 +300,13 @@ export function TorneioCard({
                 onClick={() => onQuickView(torneio)}
                 className="block text-left cursor-pointer"
               >
-                <h3 className="line-clamp-2 text-base font-bold leading-snug text-[#F8F7F4] transition-colors group-hover:text-[#A3E635] sm:text-lg">
+                <h3 className="card-titulo-3d line-clamp-2 text-base font-bold leading-snug text-[#F8F7F4] transition-colors group-hover:text-[#A3E635] sm:text-lg">
                   {torneio.titulo}
                 </h3>
               </button>
             ) : (
               <Link to={`/torneio/${torneio.id}`} className="block">
-                <h3 className="line-clamp-2 text-base font-bold leading-snug text-[#F8F7F4] transition-colors group-hover:text-[#A3E635] sm:text-lg">
+                <h3 className="card-titulo-3d line-clamp-2 text-base font-bold leading-snug text-[#F8F7F4] transition-colors group-hover:text-[#A3E635] sm:text-lg">
                   {torneio.titulo}
                 </h3>
               </Link>
@@ -332,7 +333,7 @@ export function TorneioCard({
             Altura reservada de duas linhas para os cards da grade
             ficarem alinhados sem espaço morto grande. */}
         {chipsVisiveis.length > 0 && (
-          <div className="mt-3 flex h-[54px] flex-wrap content-start items-start gap-1.5">
+          <div className="card-cats-3d mt-3 flex h-[54px] flex-wrap content-start items-start gap-1.5">
             {chipsVisiveis.map((chip) => (
               <span
                 key={`${chip.formato ? 'fmt' : 'cat'}-${chip.rotulo}`}
@@ -374,7 +375,7 @@ export function TorneioCard({
       </div>
 
       {/* Rodapé do Card */}
-      <div className="relative z-10 mt-auto border-t border-white/10 bg-[#0A0A0A]/80 px-4 py-3">
+      <div className="card-rodape-3d relative z-10 mt-auto rounded-b-2xl border-t border-white/10 bg-[#0A0A0A]/80 px-4 py-3">
 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <a

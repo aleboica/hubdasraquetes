@@ -34,3 +34,6 @@ coletor_letzplay.py*
 
 # Ícones PWA gerados no build (scripts/gerar-icones-pwa.mjs)
 public/icons/*.png
+
+# Assets do hero gerados no build (scripts/gerar-assets-hero.mjs)
+public/assets/hero/*

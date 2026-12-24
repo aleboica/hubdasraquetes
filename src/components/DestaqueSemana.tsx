@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CalendarDays, MapPin, MessageCircle, Trophy } from 'lucide-react';
 import type { Torneio } from '@/types/database';
@@ -6,10 +6,10 @@ import { buildWhatsAppShareUrl, formatDateRange, parseLocalDate } from '@/lib/to
 import { cn, sanitizeExternalUrl } from '@/lib/utils';
 
 const FOTO_MODALIDADE: Record<string, string> = {
-  'Beach Tennis': '/assets/img/esportes/beach-tennis.svg',
-  Tênis: '/assets/img/esportes/tenis.svg',
-  Padel: '/assets/img/esportes/padel.svg',
-  Pickleball: '/assets/img/esportes/pickleball.svg',
+  'Beach Tennis': '/assets/hero/beach-tennis-poster.webp',
+  Tênis: '/assets/hero/tenis-poster.webp',
+  Padel: '/assets/hero/padel-poster.webp',
+  Pickleball: '/assets/hero/pickleball-poster.webp',
 };
 
 const PADRAO_IMAGEM_GENERICA =
@@ -39,8 +39,8 @@ function diasAte(dataISO: string, hoje: Date): number {
 }
 
 /**
- * Vitrine semanal: torneio da Capital (inclui Cotia) ou da Grande SP escolhido
- * deterministicamente pela semana (ver HomePage). Sem rótulo escrito —
+ * Vitrine semanal: torneio somente da cidade de São Paulo, capital,
+ * trocando toda segunda-feira (ver lib/destaque-semanal). Sem rótulo escrito —
  * o bloco se impõe pelo visual, diferente dos cards comuns: foto em
  * tela cheia, faixa diagonal limão, data gigante lateral e rodapé
  * para organizadores. Foto oficial do link de inscrição via endpoint
@@ -58,6 +58,70 @@ export function DestaqueSemana({
 }) {
   const fotoModalidade = FOTO_MODALIDADE[torneio.esporte] ?? FOTO_MODALIDADE['Beach Tennis'];
   const [imagem, setImagem] = useState<string>(() => imagemDoTorneio(torneio, fotoModalidade));
+  const vitrineRef = useRef<HTMLElement | null>(null);
+  const fotoRef = useRef<HTMLImageElement | null>(null);
+  const [agora, setAgora] = useState(() => Date.now());
+
+  // Contagem regressiva viva até o início do torneio.
+  useEffect(() => {
+    const id = window.setInterval(() => setAgora(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Movimento 3D: entrada na rolagem, parallax da foto e inclinação
+  // leve seguindo mouse/dedo, com brilho varrendo.
+  useEffect(() => {
+    const el = vitrineRef.current;
+    if (!el) return;
+    const observador = new IntersectionObserver(
+      (entradas) => entradas.forEach((e) => e.isIntersecting && el.classList.add('vitrine-entrou')),
+      { threshold: 0.22 }
+    );
+    observador.observe(el);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      el.classList.add('vitrine-entrou');
+      return () => observador.disconnect();
+    }
+    let raf = 0;
+    let trx = 0;
+    let try_ = 0;
+    let rx = 0;
+    let ry = 0;
+    const quadro = () => {
+      const r = el.getBoundingClientRect();
+      const centro = (r.top + r.height / 2 - window.innerHeight / 2) / window.innerHeight;
+      fotoRef.current?.style.setProperty(
+        '--scpy',
+        `${(Math.max(-1, Math.min(1, centro)) * -26).toFixed(1)}px`
+      );
+      rx += (trx - rx) * 0.08;
+      ry += (try_ - ry) * 0.08;
+      el.style.setProperty('--scrx', rx.toFixed(2));
+      el.style.setProperty('--scry', ry.toFixed(2));
+      raf = requestAnimationFrame(quadro);
+    };
+    raf = requestAnimationFrame(quadro);
+    const mover = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      const px = (e.clientX - r.left) / r.width;
+      const py = (e.clientY - r.top) / r.height;
+      try_ = (px - 0.5) * 7;
+      trx = (0.5 - py) * 6;
+      el.style.setProperty('--scmx', `${px * 100}%`);
+    };
+    const sair = () => {
+      trx = 0;
+      try_ = 0;
+    };
+    el.addEventListener('pointermove', mover, { passive: true });
+    el.addEventListener('pointerleave', sair);
+    return () => {
+      observador.disconnect();
+      cancelAnimationFrame(raf);
+      el.removeEventListener('pointermove', mover);
+      el.removeEventListener('pointerleave', sair);
+    };
+  }, []);
 
   useEffect(() => {
     setImagem(imagemDoTorneio(torneio, fotoModalidade));
@@ -100,6 +164,15 @@ export function DestaqueSemana({
       : null;
   const local = arena ? `${arena} · ${cidadeUf}` : cidadeUf;
 
+  const alvoContagem = new Date(`${torneio.data_inicio.slice(0, 10)}T00:00:00-03:00`).getTime();
+  const restaMs = Math.max(0, alvoContagem - agora);
+  const contagemViva = {
+    dias: Math.floor(restaMs / 86_400_000),
+    horas: String(Math.floor(restaMs / 3_600_000) % 24).padStart(2, '0'),
+    minutos: String(Math.floor(restaMs / 60_000) % 60).padStart(2, '0'),
+    segundos: String(Math.floor(restaMs / 1_000) % 60).padStart(2, '0'),
+  };
+
   const inicio = parseLocalDate(torneio.data_inicio);
   const diaGigante = String(inicio.getDate()).padStart(2, '0');
   const mesGigante = new Intl.DateTimeFormat('pt-BR', { month: 'short' })
@@ -111,24 +184,28 @@ export function DestaqueSemana({
   return (
     <section
       aria-label="Torneio em vitrine nesta semana"
-      className={cn('py-6 sm:py-8', isDark ? 'bg-[#0A0A0A]' : 'bg-[#F8F9FA]')}
+      className={cn('vitrine-3d-wrap py-6 sm:py-8', isDark ? 'bg-[#0A0A0A]' : 'bg-[#F8F9FA]')}
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <article
+          ref={vitrineRef}
           className={cn(
-            'tema-fixo-escuro relative overflow-hidden rounded-[2rem] shadow-2xl ring-1',
+            'vitrine-3d tema-fixo-escuro relative overflow-hidden rounded-[2rem] shadow-2xl ring-1',
             isDark ? 'ring-[#A3E635]/40' : 'ring-[#65A30D]/50'
           )}
         >
           {/* Foto em tela cheia do bloco */}
           <img
+            ref={fotoRef}
             src={imagem}
             alt={`Foto de ${torneio.esporte}`}
-            className="absolute inset-0 h-full w-full object-cover"
+            className="vitrine-foto absolute inset-0 h-full w-[104%] max-w-none object-cover"
             onError={() => {
               if (imagem !== fotoModalidade) setImagem(fotoModalidade);
             }}
           />
+          <div className="vitrine-faixas" aria-hidden />
+          <div className="vitrine-luz" aria-hidden />
           <div className="absolute inset-0 bg-gradient-to-r from-black/92 via-black/70 to-black/30" />
           <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-black/35" />
           {/* Faixas diagonais limão, assinatura da vitrine */}
@@ -144,7 +221,7 @@ export function DestaqueSemana({
 
           <div className="relative flex min-h-[420px] flex-col justify-between gap-6 p-5 sm:min-h-[480px] sm:p-9">
             {/* Topo: modalidade + cidade real + contagem regressiva */}
-            <div className="flex flex-wrap items-center gap-2 pr-10 sm:pr-24">
+            <div className="vitrine-camada flex flex-wrap items-center gap-2 pr-10 sm:pr-24">
               <span className="rounded-full bg-[#A3E635] px-3.5 py-1.5 text-xs font-black tracking-widest text-[#0A0A0A] uppercase">
                 {torneio.esporte}
               </span>
@@ -157,7 +234,7 @@ export function DestaqueSemana({
             </div>
 
             <div className="flex items-end justify-between gap-5">
-              <div className="min-w-0 max-w-3xl">
+              <div className="vitrine-camada min-w-0 max-w-3xl">
                 <h2 className="text-4xl leading-[1.02] font-black tracking-tight text-white drop-shadow-lg sm:text-6xl">
                   {torneio.titulo}
                 </h2>
@@ -189,6 +266,18 @@ export function DestaqueSemana({
                     ))}
                   </div>
                 )}
+                <div className="vitrine-contagem mt-5" aria-label="Contagem regressiva para o torneio">
+                  <div><b>{contagemViva.dias}</b><span>dias</span></div>
+                  <div><b>{contagemViva.horas}</b><span>horas</span></div>
+                  <div><b>{contagemViva.minutos}</b><span>min</span></div>
+                  <div><b>{contagemViva.segundos}</b><span>seg</span></div>
+                </div>
+                <p className="mt-2 text-sm text-[#D4D4D8]">
+                  para começar
+                  {torneio.prazo_inscricao
+                    ? ` · inscrições até ${torneio.prazo_inscricao.slice(8, 10)}/${torneio.prazo_inscricao.slice(5, 7)}/${torneio.prazo_inscricao.slice(0, 4)}`
+                    : ''}
+                </p>
                 <div className="mt-6 flex flex-wrap gap-2.5">
                   {linkOficial && (
                     <a
@@ -219,7 +308,7 @@ export function DestaqueSemana({
               </div>
 
               {/* Data gigante lateral */}
-              <div className="hidden shrink-0 flex-col items-center rounded-3xl border border-white/25 bg-black/55 px-6 py-5 text-center backdrop-blur-sm sm:flex">
+              <div className="vitrine-camada hidden shrink-0 flex-col items-center rounded-3xl border border-white/25 bg-black/55 px-6 py-5 text-center backdrop-blur-sm sm:flex">
                 <span className="text-7xl leading-none font-black tracking-tight text-white">
                   {diaGigante}
                 </span>
