@@ -220,7 +220,7 @@ export default function TorneioDetailPage() {
 
   return (
     <div className={cn(
-        'min-h-[100dvh] pt-24 pb-24 transition-colors lg:pb-14',
+        'min-h-[100dvh] pt-32 pb-24 transition-colors lg:pb-14',
         isDark ? 'bg-[#0A0A0A] text-[#F8F7F4]' : 'bg-[#F6F7F2] text-[#10231B]'
       )}>
       <Navbar isDark={isDark} onToggleTheme={toggleTheme} />

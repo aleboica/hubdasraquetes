@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Calendar, Menu, Moon, Plus, Sun, X } from 'lucide-react';
+import { Calendar, Instagram, Menu, Moon, Plus, Sun, X } from 'lucide-react';
 import { Logo } from '@/components/Logo';
 import { cn } from '@/lib/utils';
 
@@ -58,6 +58,36 @@ export function Navbar({
           : 'border-[#10231B]/10 bg-[#F6F7F2]/95 text-[#10231B]'
       )}
     >
+      {/* Cantinho do Instagram, bem no topo */}
+      <div
+        className={cn(
+          'border-b',
+          isDark ? 'border-white/10 bg-white/[0.03]' : 'border-[#10231B]/10 bg-[#10231B]/[0.04]'
+        )}
+      >
+        <div className="mx-auto flex h-8 max-w-7xl items-center justify-center px-4 sm:justify-end sm:px-6 lg:px-8">
+          <a
+            href="https://www.instagram.com/hubdasraquetes/"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Siga o Hub das Raquetes no Instagram, @hubdasraquetes"
+            className={cn(
+              'inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap transition-colors',
+              isDark
+                ? 'text-[#D4D4D8] hover:text-[#A3E635]'
+                : 'text-[#10231B] hover:text-[#3E7C0F]'
+            )}
+          >
+            <Instagram
+              className={cn('h-3.5 w-3.5 shrink-0', isDark ? 'text-[#A3E635]' : 'text-[#3E7C0F]')}
+              aria-hidden="true"
+            />
+            Siga no Instagram
+            <span className={isDark ? 'text-[#A3E635]' : 'text-[#3E7C0F]'}>@hubdasraquetes</span>
+          </a>
+        </div>
+      </div>
+
       <div className="mx-auto flex h-20 max-w-7xl items-center justify-between gap-3 px-4 sm:h-[84px] sm:px-6 lg:px-8">
         <Link to="/" className="shrink-0" onClick={() => setMenuAberto(false)}>
           <Logo size="lg" light={isDark} />

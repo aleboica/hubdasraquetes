@@ -436,9 +436,9 @@
   position: relative;
   overflow: hidden;
   border-bottom: 1px solid var(--linha);
-  padding-top: 7.5rem;
+  padding-top: 9.5rem;
 }
-@media (min-width: 640px) { .hero-animado { padding-top: 6rem; } }
+@media (min-width: 640px) { .hero-animado { padding-top: 8rem; } }
 .hero-animado--noite {
   background: radial-gradient(700px 380px at 85% 0, rgb(163 230 53 / 0.15), transparent 60%), #0a0a0a;
   color: #f8f7f4;
