@@ -7,7 +7,7 @@
  *   locais, ícones) entram em cache, com revalidação em segundo plano.
  * - Sem rede, a navegação cai numa página offline mínima.
  */
-const CACHE = 'hub-raquetes-static-v1';
+const CACHE = 'hub-raquetes-static-v2';
 const PRECACHE = [
   '/offline.html',
   '/manifest.webmanifest',

@@ -56,6 +56,12 @@ export function HeroAnimado({
   const sombraRef = useRef<HTMLDivElement | null>(null);
 
   // Vídeos: pausados com reduced-motion; hover/toque acelera o jogo.
+  // Correção 25/12: no Android da Alessandra o hero ficou parado.
+  // Autoplay pode ser barrado por economia de dados/bateria e o React
+  // nem sempre aplica a propriedade muted, então forçamos muted no
+  // elemento, tentamos tocar de novo em vários momentos e mantemos um
+  // poster animado atrás do vídeo: mesmo se o navegador barrar o
+  // vídeo, a faixa nunca fica morta.
   useEffect(() => {
     const hero = heroRef.current;
     if (!hero) return;
@@ -65,13 +71,41 @@ export function HeroAnimado({
       videos.forEach((v) => {
         v.removeAttribute('autoplay');
         v.pause();
+        delete v.dataset.tocando;
       });
       return;
     }
     const limpezas: (() => void)[] = [];
+    let heroVisivel = true;
+    const tentarTocar = (v: HTMLVideoElement) => {
+      v.muted = true;
+      v.defaultMuted = true;
+      v.playsInline = true;
+      if (v.paused && heroVisivel && !document.hidden) {
+        void v.play().catch(() => undefined);
+      }
+    };
     videos.forEach((v) => {
       const faixa = v.closest('button');
       if (!faixa) return;
+      const aoTocar = () => {
+        v.dataset.tocando = '1';
+      };
+      const aoPausar = () => {
+        delete v.dataset.tocando;
+      };
+      const aoCarregar = () => tentarTocar(v);
+      v.addEventListener('playing', aoTocar);
+      v.addEventListener('pause', aoPausar);
+      v.addEventListener('canplay', aoCarregar);
+      v.addEventListener('loadeddata', aoCarregar);
+      limpezas.push(() => {
+        v.removeEventListener('playing', aoTocar);
+        v.removeEventListener('pause', aoPausar);
+        v.removeEventListener('canplay', aoCarregar);
+        v.removeEventListener('loadeddata', aoCarregar);
+      });
+      tentarTocar(v);
       const rapido = () => {
         v.playbackRate = 1.6;
       };
@@ -89,20 +123,41 @@ export function HeroAnimado({
         faixa.removeEventListener('touchend', normal);
       });
     });
-    // Só toca o que está visível, para não pesar a página.
+    // Só toca o que está visível, para não pesar a página. Limiar baixo
+    // para o vídeo já tocar com a faixa ainda entrando na tela.
     const observador = new IntersectionObserver(
       (entradas) => {
         entradas.forEach((e) => {
           const v = e.target as HTMLVideoElement;
-          if (e.isIntersecting) void v.play().catch(() => undefined);
+          if (e.isIntersecting) tentarTocar(v);
           else v.pause();
         });
       },
-      { threshold: 0.15 }
+      { threshold: 0.05 }
     );
     videos.forEach((v) => observador.observe(v));
+    const observadorHero = new IntersectionObserver((entradas) => {
+      heroVisivel = entradas.some((e) => e.isIntersecting);
+      if (heroVisivel) videos.forEach(tentarTocar);
+    });
+    observadorHero.observe(hero);
+    // Vigia: se algum vídeo visível estiver pausado, tenta de novo.
+    const vigia = window.setInterval(() => videos.forEach(tentarTocar), 1500);
+    const aoVoltar = () => {
+      if (!document.hidden) videos.forEach(tentarTocar);
+    };
+    document.addEventListener('visibilitychange', aoVoltar);
+    // Primeiro toque em qualquer lugar libera o autoplay barrado.
+    const aoInteragir = () => videos.forEach(tentarTocar);
+    document.addEventListener('pointerdown', aoInteragir, { passive: true });
+    document.addEventListener('touchstart', aoInteragir, { passive: true });
     return () => {
       observador.disconnect();
+      observadorHero.disconnect();
+      window.clearInterval(vigia);
+      document.removeEventListener('visibilitychange', aoVoltar);
+      document.removeEventListener('pointerdown', aoInteragir);
+      document.removeEventListener('touchstart', aoInteragir);
       limpezas.forEach((fn) => fn());
     };
   }, []);
@@ -172,7 +227,7 @@ export function HeroAnimado({
       comecou = true;
       raf = requestAnimationFrame(passo);
     };
-    const timer = window.setTimeout(comecar, 1400);
+    const timer = window.setTimeout(comecar, 700);
 
     const rebater = (cx: number, cy: number) => {
       if (!comecou) return;
@@ -280,15 +335,28 @@ export function HeroAnimado({
               aria-label={`Ver torneios de ${faixa.esporte}`}
               aria-pressed={esporteFiltro === faixa.esporte}
             >
+              <img
+                src={faixa.poster}
+                alt=""
+                aria-hidden="true"
+                className={`hero-faixa-poster ${faixa.posicao}`}
+              />
               <video
                 data-jogando
+                ref={(v) => {
+                  if (v) {
+                    v.muted = true;
+                    v.defaultMuted = true;
+                    v.playsInline = true;
+                  }
+                }}
                 src={faixa.video}
                 poster={faixa.poster}
                 autoPlay
                 muted
                 loop
                 playsInline
-                preload="metadata"
+                preload="auto"
                 className={faixa.posicao}
                 aria-hidden="true"
               />
