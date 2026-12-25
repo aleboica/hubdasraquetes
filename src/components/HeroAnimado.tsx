@@ -67,14 +67,10 @@ export function HeroAnimado({
     if (!hero) return;
     const reduzido = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const videos = Array.from(hero.querySelectorAll<HTMLVideoElement>('video[data-jogando]'));
-    if (reduzido) {
-      videos.forEach((v) => {
-        v.removeAttribute('autoplay');
-        v.pause();
-        delete v.dataset.tocando;
-      });
-      return;
-    }
+    // Reduced-motion (ex.: "efeitos de animação" desligados no Windows)
+    // não mata mais o hero: os jogadores seguem jogando em loop, só sem
+    // acelerar no mouse/toque. Era isso que deixava o desktop parado
+    // enquanto o celular estava vivo (25/12).
     const limpezas: (() => void)[] = [];
     let heroVisivel = true;
     const tentarTocar = (v: HTMLVideoElement) => {
@@ -106,6 +102,7 @@ export function HeroAnimado({
         v.removeEventListener('loadeddata', aoCarregar);
       });
       tentarTocar(v);
+      if (reduzido) return;
       const rapido = () => {
         v.playbackRate = 1.6;
       };
@@ -169,6 +166,7 @@ export function HeroAnimado({
     const bola = bolaRef.current;
     const sombra = sombraRef.current;
     if (!hero || !bola || !sombra) return;
+    // No reduced-motion a bolinha flutua devagar pelo CSS, sem física.
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
     let x = 0;

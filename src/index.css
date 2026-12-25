@@ -636,52 +636,60 @@
 .hero-etiquetas span:nth-child(3) { left: 46%; animation-delay: 0.6s; }
 @keyframes hero-converge { to { transform: translate(90px, 10px) scale(0.92); opacity: 0.45; } }
 
-/* Vitrine do destaque: mesmo bloco de hoje, movimento 3D cinematográfico */
-.vitrine-3d-wrap { perspective: 1400px; }
+/* Vitrine do destaque: movimento calmo e contínuo (25/12, pedido dela).
+   Entrada suave uma vez só, conteúdo sempre visível, foto com
+   aproximação lenta e luz ambiente respirando. Sem flash, sem item
+   sumindo, sem brilho varrendo e sem parallax no texto. */
 .vitrine-3d {
-  --scrx: 0; --scry: 0; --scmx: 50%;
-  transform-style: preserve-3d;
-  opacity: 0.15;
-  transform: translateY(80px) rotateX(16deg) scale(0.95);
-  transition: opacity 1s ease, transform 1.15s cubic-bezier(0.2, 0.9, 0.25, 1);
-  animation: vitrine-brilho 2.6s ease-in-out infinite;
+  animation: vitrine-respira 7s ease-in-out infinite;
 }
 .vitrine-3d.vitrine-entrou {
-  opacity: 1;
-  transform: translateY(0) rotateX(calc(var(--scrx) * 1deg)) rotateY(calc(var(--scry) * 1deg)) scale(1);
+  animation: vitrine-entra 0.7s ease-out both, vitrine-respira 7s ease-in-out 0.7s infinite;
 }
-@keyframes vitrine-brilho {
-  50% { box-shadow: 0 0 0 3px rgb(163 230 53 / 0.18), 0 24px 60px rgb(0 0 0 / 0.8), 0 0 44px -6px rgb(163 230 53 / 0.55); }
+@keyframes vitrine-entra {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: none; }
 }
-.vitrine-foto { transform: translateY(var(--scpy, 0px)) scale(1.12); animation: vitrine-zoom 14s ease-in-out infinite alternate; will-change: transform; }
-@keyframes vitrine-zoom { from { scale: 1; } to { scale: 1.09; } }
+@keyframes vitrine-respira {
+  0%, 100% { box-shadow: 0 24px 60px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(163 230 53 / 0.12); }
+  50% { box-shadow: 0 24px 60px rgb(0 0 0 / 0.55), 0 0 34px -4px rgb(163 230 53 / 0.4); }
+}
+.vitrine-foto {
+  transform: scale(1.08);
+  animation: vitrine-zoom 20s ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes vitrine-zoom {
+  from { transform: scale(1.05) translate(0, 0); }
+  to { transform: scale(1.16) translate(-1.2%, -1.5%); }
+}
 .vitrine-faixas {
-  position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen;
-  background: repeating-linear-gradient(115deg, transparent 0 150px, rgb(163 230 53 / 0.2) 150px 158px, transparent 158px 320px);
+  position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(115deg, transparent 0 150px, rgb(163 230 53 / 0.1) 150px 158px, transparent 158px 320px);
 }
-.vitrine-luz {
-  position: absolute; top: -25%; bottom: -25%; width: 45%;
-  left: calc(var(--scmx) - 70%);
-  background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.22), rgb(163 230 53 / 0.16), transparent);
-  transform: skewX(-18deg);
-  pointer-events: none;
-  z-index: 3;
+.vitrine-ambiente {
+  position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(560px 300px at 82% 8%, rgb(163 230 53 / 0.22), transparent 65%);
+  animation: vitrine-ambiente-respira 7s ease-in-out infinite alternate;
 }
-.vitrine-camada { opacity: 0; transform: translateY(34px); transition: opacity 0.8s ease, transform 0.8s cubic-bezier(0.2, 0.9, 0.25, 1); }
-.vitrine-entrou .vitrine-camada { opacity: 1; transform: none; }
-.vitrine-entrou .vitrine-camada:nth-child(2) { transition-delay: 0.12s; }
-.vitrine-entrou .vitrine-camada:nth-child(3) { transition-delay: 0.24s; }
-.vitrine-entrou .vitrine-camada:nth-child(4) { transition-delay: 0.36s; }
-.vitrine-entrou .vitrine-camada:nth-child(5) { transition-delay: 0.48s; }
-.vitrine-entrou .vitrine-camada:nth-child(6) { transition-delay: 0.6s; }
+@keyframes vitrine-ambiente-respira {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+.vitrine-camada { opacity: 1; }
+.vitrine-entrou .vitrine-camada { animation: vitrine-camada-entra 0.6s ease-out both; }
+.vitrine-entrou .vitrine-camada:nth-of-type(2) { animation-delay: 0.08s; }
+@keyframes vitrine-camada-entra {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
 .vitrine-contagem { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; max-width: 430px; }
 .vitrine-contagem div {
-  background: rgb(10 10 10 / 0.72);
+  background: rgb(10 10 10 / 0.78);
   border: 1px solid rgb(163 230 53 / 0.45);
   border-radius: 14px;
   padding: 10px 4px;
   text-align: center;
-  backdrop-filter: blur(4px);
 }
 .vitrine-contagem b { display: block; font-size: 24px; color: #a3e635; font-variant-numeric: tabular-nums; line-height: 1.05; }
 .vitrine-contagem span { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: #d4d4d8; }
@@ -728,14 +736,25 @@
 .card-rodape-3d a, .card-rodape-3d span { transform: translateZ(16px); }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero-bola, .hero-badge, .hero-badge-dot, .hero-titulo i, .hero-sub,
-  .hero-faixa, .hero-faixa-poster, .hero-mini-bola, .hero-etiquetas span,
-  .vitrine-3d, .vitrine-foto, .card-selo-data--perto {
+  /* Quem ativou "remover animações" no aparelho (comum no Windows)
+     via hero e destaque totalmente mortos. Agora o movimento fica
+     calmo e lento, sem entradas nem saltos, mas não para de vez:
+     jogadores seguem jogando e a foto do destaque respira devagar. */
+  .hero-badge, .hero-titulo i, .hero-sub, .hero-faixa,
+  .hero-etiquetas span, .vitrine-entrou .vitrine-camada {
     animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
   }
+  .hero-bola { animation: hero-bola-flutua 7s ease-in-out infinite !important; }
+  .hero-faixa-poster { animation-duration: 16s !important; }
+  .hero-mini-bola { animation: hero-mini-quica 3.2s ease-in-out infinite alternate !important; }
+  .hero-badge-dot { animation-duration: 3s !important; }
   .hero-faixa, .hero-faixa video { transition: none !important; }
-  .vitrine-3d { opacity: 1; transform: none; transition: none; }
-  .vitrine-camada { opacity: 1; transform: none; transition: none; }
+  .vitrine-3d, .vitrine-3d.vitrine-entrou { animation: vitrine-respira 12s ease-in-out infinite !important; opacity: 1; transform: none; }
+  .vitrine-foto { animation-duration: 36s !important; }
+  .vitrine-ambiente { animation-duration: 12s !important; }
+  .card-selo-data--perto { animation: none !important; }
   [data-card-3d] { opacity: 1 !important; transform: none !important; }
   .card-foto-3d, .card-selo-esporte, .card-selo-data, .card-corpo-3d,
   .card-data-3d, .card-titulo-3d, .card-cats-3d, .card-rodape-3d,

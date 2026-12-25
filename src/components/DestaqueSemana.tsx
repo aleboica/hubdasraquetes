@@ -59,68 +59,26 @@ export function DestaqueSemana({
   const fotoModalidade = FOTO_MODALIDADE[torneio.esporte] ?? FOTO_MODALIDADE['Beach Tennis'];
   const [imagem, setImagem] = useState<string>(() => imagemDoTorneio(torneio, fotoModalidade));
   const vitrineRef = useRef<HTMLElement | null>(null);
-  const fotoRef = useRef<HTMLImageElement | null>(null);
-  const [agora, setAgora] = useState(() => Date.now());
 
-  // Contagem regressiva viva até o início do torneio.
-  useEffect(() => {
-    const id = window.setInterval(() => setAgora(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, []);
-
-  // Movimento 3D: entrada na rolagem, parallax da foto e inclinação
-  // leve seguindo mouse/dedo, com brilho varrendo.
+  // Movimento novo (25/12, pedido dela no celular): entrada suave uma
+  // vez só ao aparecer, conteúdo sempre visível depois. Nada de
+  // inclinação, parallax ou brilho seguindo o dedo — era isso que
+  // piscava e fazia itens sumirem no Android. O movimento contínuo
+  // fica no CSS: foto com aproximação lenta e luz ambiente respirando.
   useEffect(() => {
     const el = vitrineRef.current;
     if (!el) return;
     const observador = new IntersectionObserver(
-      (entradas) => entradas.forEach((e) => e.isIntersecting && el.classList.add('vitrine-entrou')),
-      { threshold: 0.22 }
+      (entradas) => {
+        if (entradas.some((e) => e.isIntersecting)) {
+          el.classList.add('vitrine-entrou');
+          observador.disconnect();
+        }
+      },
+      { threshold: 0.05 }
     );
     observador.observe(el);
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      el.classList.add('vitrine-entrou');
-      return () => observador.disconnect();
-    }
-    let raf = 0;
-    let trx = 0;
-    let try_ = 0;
-    let rx = 0;
-    let ry = 0;
-    const quadro = () => {
-      const r = el.getBoundingClientRect();
-      const centro = (r.top + r.height / 2 - window.innerHeight / 2) / window.innerHeight;
-      fotoRef.current?.style.setProperty(
-        '--scpy',
-        `${(Math.max(-1, Math.min(1, centro)) * -26).toFixed(1)}px`
-      );
-      rx += (trx - rx) * 0.08;
-      ry += (try_ - ry) * 0.08;
-      el.style.setProperty('--scrx', rx.toFixed(2));
-      el.style.setProperty('--scry', ry.toFixed(2));
-      raf = requestAnimationFrame(quadro);
-    };
-    raf = requestAnimationFrame(quadro);
-    const mover = (e: PointerEvent) => {
-      const r = el.getBoundingClientRect();
-      const px = (e.clientX - r.left) / r.width;
-      const py = (e.clientY - r.top) / r.height;
-      try_ = (px - 0.5) * 7;
-      trx = (0.5 - py) * 6;
-      el.style.setProperty('--scmx', `${px * 100}%`);
-    };
-    const sair = () => {
-      trx = 0;
-      try_ = 0;
-    };
-    el.addEventListener('pointermove', mover, { passive: true });
-    el.addEventListener('pointerleave', sair);
-    return () => {
-      observador.disconnect();
-      cancelAnimationFrame(raf);
-      el.removeEventListener('pointermove', mover);
-      el.removeEventListener('pointerleave', sair);
-    };
+    return () => observador.disconnect();
   }, []);
 
   useEffect(() => {
@@ -133,7 +91,12 @@ export function DestaqueSemana({
       .then((r) => (r.ok ? r.json() : null))
       .then((dados: { imagem?: string | null } | null) => {
         const oficial = dados?.imagem ? sanitizeExternalUrl(dados.imagem) : null;
-        if (ativo && oficial && !pareceImagemGenerica(oficial)) setImagem(oficial);
+        if (!ativo || !oficial || pareceImagemGenerica(oficial)) return;
+        const pre = new Image();
+        pre.onload = () => {
+          if (ativo) setImagem(oficial);
+        };
+        pre.src = oficial;
       })
       .catch(() => undefined);
     return () => {
@@ -164,15 +127,6 @@ export function DestaqueSemana({
       : null;
   const local = arena ? `${arena} · ${cidadeUf}` : cidadeUf;
 
-  const alvoContagem = new Date(`${torneio.data_inicio.slice(0, 10)}T00:00:00-03:00`).getTime();
-  const restaMs = Math.max(0, alvoContagem - agora);
-  const contagemViva = {
-    dias: Math.floor(restaMs / 86_400_000),
-    horas: String(Math.floor(restaMs / 3_600_000) % 24).padStart(2, '0'),
-    minutos: String(Math.floor(restaMs / 60_000) % 60).padStart(2, '0'),
-    segundos: String(Math.floor(restaMs / 1_000) % 60).padStart(2, '0'),
-  };
-
   const inicio = parseLocalDate(torneio.data_inicio);
   const diaGigante = String(inicio.getDate()).padStart(2, '0');
   const mesGigante = new Intl.DateTimeFormat('pt-BR', { month: 'short' })
@@ -196,7 +150,6 @@ export function DestaqueSemana({
         >
           {/* Foto em tela cheia do bloco */}
           <img
-            ref={fotoRef}
             src={imagem}
             alt={`Foto de ${torneio.esporte}`}
             className="vitrine-foto absolute inset-0 h-full w-[104%] max-w-none object-cover"
@@ -205,7 +158,7 @@ export function DestaqueSemana({
             }}
           />
           <div className="vitrine-faixas" aria-hidden />
-          <div className="vitrine-luz" aria-hidden />
+          <div className="vitrine-ambiente" aria-hidden />
           <div className="absolute inset-0 bg-gradient-to-r from-black/92 via-black/70 to-black/30" />
           <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-black/35" />
           {/* Faixas diagonais limão, assinatura da vitrine */}
@@ -266,12 +219,7 @@ export function DestaqueSemana({
                     ))}
                   </div>
                 )}
-                <div className="vitrine-contagem mt-5" aria-label="Contagem regressiva para o torneio">
-                  <div><b>{contagemViva.dias}</b><span>dias</span></div>
-                  <div><b>{contagemViva.horas}</b><span>horas</span></div>
-                  <div><b>{contagemViva.minutos}</b><span>min</span></div>
-                  <div><b>{contagemViva.segundos}</b><span>seg</span></div>
-                </div>
+                <ContagemViva dataInicio={torneio.data_inicio} />
                 <p className="mt-2 text-sm text-[#D4D4D8]">
                   para começar
                   {torneio.prazo_inscricao
@@ -308,7 +256,7 @@ export function DestaqueSemana({
               </div>
 
               {/* Data gigante lateral */}
-              <div className="vitrine-camada hidden shrink-0 flex-col items-center rounded-3xl border border-white/25 bg-black/55 px-6 py-5 text-center backdrop-blur-sm sm:flex">
+              <div className="vitrine-camada hidden shrink-0 flex-col items-center rounded-3xl border border-white/25 bg-black/70 px-6 py-5 text-center sm:flex">
                 <span className="text-7xl leading-none font-black tracking-tight text-white">
                   {diaGigante}
                 </span>
@@ -336,5 +284,29 @@ export function DestaqueSemana({
         </article>
       </div>
     </section>
+  );
+}
+
+/** Contagem regressiva isolada: a cada segundo só os números mudam,
+ * sem re-renderizar a vitrine inteira nem reiniciar animação alguma. */
+function ContagemViva({ dataInicio }: { dataInicio: string }) {
+  const [agora, setAgora] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setAgora(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  const alvo = new Date(`${dataInicio.slice(0, 10)}T00:00:00-03:00`).getTime();
+  const restaMs = Math.max(0, alvo - agora);
+  const dias = Math.floor(restaMs / 86_400_000);
+  const horas = String(Math.floor(restaMs / 3_600_000) % 24).padStart(2, '0');
+  const minutos = String(Math.floor(restaMs / 60_000) % 60).padStart(2, '0');
+  const segundos = String(Math.floor(restaMs / 1_000) % 60).padStart(2, '0');
+  return (
+    <div className="vitrine-contagem mt-5" aria-label="Contagem regressiva para o torneio">
+      <div><b>{dias}</b><span>dias</span></div>
+      <div><b>{horas}</b><span>horas</span></div>
+      <div><b>{minutos}</b><span>min</span></div>
+      <div><b>{segundos}</b><span>seg</span></div>
+    </div>
   );
 }
