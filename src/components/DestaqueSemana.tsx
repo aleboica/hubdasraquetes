@@ -81,6 +81,52 @@ export function DestaqueSemana({
     return () => observador.disconnect();
   }, []);
 
+  // Resposta ao passar o mouse / tocar (25/12, pedido dela): o bloco
+  // inclina suave em 3D seguindo o ponteiro, a foto aproxima mais e
+  // uma luz acompanha o cursor. Sem flash e sem item sumindo: só
+  // variáveis de CSS com transição, conteúdo sempre visível. Ao sair,
+  // volta suave ao lugar. No modo calmo a inclinação é menor.
+  useEffect(() => {
+    const el = vitrineRef.current;
+    if (!el) return;
+    const calmo = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const forca = calmo ? 0.45 : 1;
+    let voltaTimer = 0;
+    const mover = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      const px = (e.clientX - r.left) / r.width;
+      const py = (e.clientY - r.top) / r.height;
+      el.style.setProperty('--vry', `${((px - 0.5) * 7 * forca).toFixed(2)}deg`);
+      el.style.setProperty('--vrx', `${((0.5 - py) * 5 * forca).toFixed(2)}deg`);
+      el.style.setProperty('--vmx', `${(px * 100).toFixed(1)}%`);
+      el.style.setProperty('--vmy', `${(py * 100).toFixed(1)}%`);
+      el.classList.add('vitrine-hover');
+      window.clearTimeout(voltaTimer);
+    };
+    const voltar = () => {
+      el.style.setProperty('--vry', '0deg');
+      el.style.setProperty('--vrx', '0deg');
+      el.classList.remove('vitrine-hover');
+    };
+    const soltar = () => {
+      // No toque, segura a reação um instante e volta suave.
+      voltaTimer = window.setTimeout(voltar, 900);
+    };
+    el.addEventListener('pointermove', mover, { passive: true });
+    el.addEventListener('pointerdown', mover, { passive: true });
+    el.addEventListener('pointerleave', voltar);
+    el.addEventListener('pointerup', soltar);
+    el.addEventListener('pointercancel', voltar);
+    return () => {
+      window.clearTimeout(voltaTimer);
+      el.removeEventListener('pointermove', mover);
+      el.removeEventListener('pointerdown', mover);
+      el.removeEventListener('pointerleave', voltar);
+      el.removeEventListener('pointerup', soltar);
+      el.removeEventListener('pointercancel', voltar);
+    };
+  }, []);
+
   useEffect(() => {
     setImagem(imagemDoTorneio(torneio, fotoModalidade));
     if (imagemDoTorneio(torneio, fotoModalidade) !== fotoModalidade) return;
@@ -140,7 +186,7 @@ export function DestaqueSemana({
       aria-label="Torneio em vitrine nesta semana"
       className={cn('vitrine-3d-wrap py-6 sm:py-8', isDark ? 'bg-[#0A0A0A]' : 'bg-[#F8F9FA]')}
     >
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div className="vitrine-palco mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <article
           ref={vitrineRef}
           className={cn(
@@ -159,6 +205,7 @@ export function DestaqueSemana({
           />
           <div className="vitrine-faixas" aria-hidden />
           <div className="vitrine-ambiente" aria-hidden />
+          <div className="vitrine-brilho" aria-hidden />
           <div className="absolute inset-0 bg-gradient-to-r from-black/92 via-black/70 to-black/30" />
           <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-black/35" />
           {/* Faixas diagonais limão, assinatura da vitrine */}

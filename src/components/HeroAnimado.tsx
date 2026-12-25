@@ -5,9 +5,10 @@ import { cn } from '@/lib/utils';
 /**
  * Hero aprovado pela Alessandra (24/12/2026): bolinha ultrarealista em
  * jogo, título entrando linha a linha, faixas diagonais dos 4 esportes
- * com jogadores jogando em vídeo em loop, diferencial e etiquetas
- * convergindo para o filtro. Tocar numa faixa filtra a modalidade e
- * desce para a busca. Estrutura e desenho do site intactos.
+ * com jogadores jogando em vídeo em loop e diferencial. Tocar numa
+ * faixa filtra a modalidade e desce para a busca. Estrutura e desenho
+ * do site intactos. As etiquetas "vários sites/grupos/buscas" saíram
+ * a pedido dela em 25/12, sem nada no lugar.
  */
 
 const FAIXAS: {
@@ -161,17 +162,25 @@ export function HeroAnimado({
 
   // Bolinha em jogo: cai, quica, gira, atravessa o hero e é rebatida
   // pelo mouse ou pelo dedo. Clique rebate forte.
+  // Correção 25/12: com "remover animações" ligado (desktop dela), a
+  // bolinha caía numa flutuação de CSS de 14px em 7s — 1 a 2px em 2s
+  // medidos, ou seja, parada para quem olha. Agora a física roda
+  // também nesse modo, só mais calma: quica e atravessa devagar, mas
+  // se mexe de verdade, com a sombra acompanhando.
   useEffect(() => {
     const hero = heroRef.current;
     const bola = bolaRef.current;
     const sombra = sombraRef.current;
     if (!hero || !bola || !sombra) return;
-    // No reduced-motion a bolinha flutua devagar pelo CSS, sem física.
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const calmo = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const gravidade = calmo ? 0.13 : 0.22;
+    const quiqueMinimo = calmo ? -5.2 : -6.5;
+    const rebate = calmo ? 5 : 7;
+    const impulso = calmo ? -6.5 : -8.5;
 
     let x = 0;
     let y = 0;
-    let vx = 2.6;
+    let vx = calmo ? 1.7 : 2.6;
     let vy = 0;
     let rot = 0;
     let comecou = false;
@@ -186,7 +195,7 @@ export function HeroAnimado({
       const W = hero.clientWidth;
       const H = hero.clientHeight;
       const s = bola.offsetWidth;
-      vy += 0.22;
+      vy += gravidade;
       x += vx;
       y += vy;
       rot += vx * 1.4;
@@ -194,7 +203,7 @@ export function HeroAnimado({
       if (y > chao) {
         y = chao;
         vy *= -0.78;
-        if (Math.abs(vy) < 2.2) vy = -6.5;
+        if (Math.abs(vy) < 2.2) vy = quiqueMinimo;
       }
       if (y < 6) {
         y = 6;
@@ -221,11 +230,15 @@ export function HeroAnimado({
       x = bola.offsetLeft;
       y = bola.offsetTop;
       bola.style.animation = 'none';
+      // Sem esta classe, a animação de reserva do modo calmo
+      // (!important no CSS) vence a física e a bolinha fica presa
+      // numa flutuação de poucos pixels — era o relato dela.
+      bola.classList.add('hero-bola-jogando');
       sombra.style.opacity = '1';
       comecou = true;
       raf = requestAnimationFrame(passo);
     };
-    const timer = window.setTimeout(comecar, 700);
+    const timer = window.setTimeout(comecar, 200);
 
     const rebater = (cx: number, cy: number) => {
       if (!comecou) return;
@@ -235,8 +248,8 @@ export function HeroAnimado({
       const dy = y + s / 2 - (cy - r.top);
       const d = Math.hypot(dx, dy);
       if (d < s * 1.15) {
-        vx = (dx / (d || 1)) * 7 + (vx > 0 ? 1.5 : -1.5);
-        vy = -8.5;
+        vx = (dx / (d || 1)) * rebate + (vx > 0 ? 1.5 : -1.5);
+        vy = impulso;
       }
     };
     const onMouse = (e: MouseEvent) => rebater(e.clientX, e.clientY);
@@ -245,8 +258,8 @@ export function HeroAnimado({
       if (t) rebater(t.clientX, t.clientY);
     };
     const onClick = () => {
-      vy = -11;
-      vx = vx > 0 ? 6 : -6;
+      vy = calmo ? -8 : -11;
+      vx = vx > 0 ? (calmo ? 4 : 6) : calmo ? -4 : -6;
     };
     hero.addEventListener('mousemove', onMouse);
     hero.addEventListener('touchmove', onTouch, { passive: true });
@@ -371,11 +384,6 @@ export function HeroAnimado({
           Quatro esportes, um hub
         </div>
 
-        <div className="hero-etiquetas" aria-hidden="true">
-          <span>vários sites</span>
-          <span>vários grupos</span>
-          <span>várias buscas</span>
-        </div>
       </div>
     </section>
   );
