@@ -201,6 +201,7 @@ export type PeriodoFiltro =
   | 'proximos_7'
   | 'este_mes'
   | 'proximo_mes'
+  | 'proximos_30'
   | 'data_especifica'
   | 'personalizado';
 
@@ -317,6 +318,12 @@ export function matchesPeriodo(
     const sunday = new Date(friday);
     sunday.setDate(friday.getDate() + 2);
     return inicio <= sunday && fim >= friday;
+  }
+
+  if (periodo === 'proximos_30') {
+    const limite = new Date(today);
+    limite.setDate(limite.getDate() + 30);
+    return inicio >= minActiveDate && inicio <= limite;
   }
 
   if (periodo === 'este_mes') {

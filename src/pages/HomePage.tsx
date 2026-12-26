@@ -8,7 +8,6 @@ import {
   ChevronDown,
   Copy,
   ExternalLink,
-  Flame,
   History,
   LayoutGrid,
   Mail,
@@ -261,6 +260,7 @@ export default function HomePage() {
   const [zonaSpFiltro, setZonaSpFiltro] = useState<string>('Todas as zonas');
   const [visualizacao, setVisualizacao] = useState<'grid' | 'calendario'>('grid');
   const [filtroAvancadoAberto, setFiltroAvancadoAberto] = useState(false);
+  const [mesCalOffset, setMesCalOffset] = useState(0);
   const [limiteCards, setLimiteCards] = useState(18);
   const [lugaresProcurados, setLugaresProcurados] = useState<LugarProcurado[]>(() =>
     carregarLugaresProcurados()
@@ -695,10 +695,7 @@ export default function HomePage() {
   }, [esporteFiltro]);
 
   /** Quantos filtros do painel avançado estão ativos (badge do botão). */
-  const filtrosAvancadosAtivos =
-    (periodoFiltro !== 'todos' ? 1 : 0) +
-    categoriasFiltro.length +
-    formatosFiltro.length;
+  const filtrosAvancadosAtivos = categoriasFiltro.length + formatosFiltro.length;
 
   function limparFiltros() {
     setNomeFiltro('');
@@ -803,6 +800,89 @@ export default function HomePage() {
   }
 
 
+  /* Filtro reorganizado: estilos por tema e calendário do período personalizado */
+  const rotuloGrupoCls = cn(
+    'flex items-center gap-2 font-display text-base font-bold',
+    isDark ? 'text-[#F8F7F4]' : 'text-[#10231B]'
+  );
+  const numeroGrupoCls =
+    'inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#A3E635] font-mono text-xs font-bold text-[#0A0A0A]';
+  const rotuloCampoCls = cn(
+    'block text-[11px] font-bold uppercase tracking-[0.12em]',
+    isDark ? 'text-[#A1A1AA]' : 'text-[#4C5F55]'
+  );
+  const campoCls = cn(
+    'rounded-xl border px-3.5 py-2.5 transition-colors focus-within:border-[#65A30D]',
+    isDark ? 'border-white/12 bg-[#0A0A0A]/80' : 'border-[#10231B]/15 bg-[#F8F9FA]'
+  );
+  const chipCls = (ativo: boolean) =>
+    cn(
+      'inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors cursor-pointer',
+      ativo
+        ? 'border-[#A3E635] bg-[#A3E635] text-[#0A0A0A]'
+        : isDark
+          ? 'border-white/12 bg-[#0A0A0A]/60 text-[#D4D4D8] hover:border-[#A3E635]/60'
+          : 'border-[#10231B]/15 bg-white text-[#10231B] hover:border-[#3E7C0F]/60'
+    );
+
+  const PERIODOS_FILTRO: { id: PeriodoFiltro; label: string }[] = [
+    { id: 'todos', label: 'Qualquer data' },
+    { id: 'fim_de_semana', label: 'Este fim de semana' },
+    { id: 'proximos_7', label: 'Próximos 7 dias' },
+    { id: 'este_mes', label: 'Este mês' },
+    { id: 'proximos_30', label: 'Próximos 30 dias' },
+    { id: 'personalizado', label: 'Personalizado' },
+  ];
+
+  function selecionarPeriodo(novo: PeriodoFiltro) {
+    setPeriodoFiltro(novo);
+    if (novo !== 'personalizado') {
+      setDataDe('');
+      setDataAte('');
+    }
+  }
+
+  function fmtDataCurta(iso: string): string {
+    return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short' })
+      .format(parseLocalDate(iso))
+      .replace('.', '');
+  }
+
+  const mesCalBase = (() => {
+    const hoje = hojeSaoPaulo();
+    return new Date(hoje.getFullYear(), hoje.getMonth() + mesCalOffset, 1);
+  })();
+  const nomeMesCalBruto = new Intl.DateTimeFormat('pt-BR', {
+    month: 'long',
+    year: 'numeric',
+  }).format(mesCalBase);
+  const nomeMesCal = nomeMesCalBruto.charAt(0).toUpperCase() + nomeMesCalBruto.slice(1);
+  const diasCalendario: (string | null)[] = (() => {
+    const ano = mesCalBase.getFullYear();
+    const mes = mesCalBase.getMonth();
+    const primeiroDiaSemana = new Date(ano, mes, 1).getDay();
+    const totalDias = new Date(ano, mes + 1, 0).getDate();
+    const dias: (string | null)[] = Array.from({ length: primeiroDiaSemana }, () => null);
+    for (let d = 1; d <= totalDias; d++) {
+      dias.push(
+        `${ano}-${String(mes + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+      );
+    }
+    return dias;
+  })();
+
+  function escolherDiaCalendario(iso: string) {
+    if (!dataDe || (dataDe && dataAte)) {
+      setDataDe(iso);
+      setDataAte('');
+    } else if (iso < dataDe) {
+      setDataAte(dataDe);
+      setDataDe(iso);
+    } else {
+      setDataAte(iso);
+    }
+  }
+
   return (
     <div
       className={cn(
@@ -863,26 +943,6 @@ export default function HomePage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              {metricas.proximos7 > 0 && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPeriodoFiltro((prev) => (prev === 'proximos_7' ? 'todos' : 'proximos_7'))
-                  }
-                  className={cn(
-                    'inline-flex h-11 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition-all cursor-pointer',
-                    periodoFiltro === 'proximos_7'
-                      ? 'border-[#A3E635] bg-[#A3E635]/15 text-[#A3E635]'
-                      : isDark
-                        ? 'border-white/12 bg-[#18181B] text-[#F8F7F4] hover:border-white/25'
-                        : 'border-[#10231B]/15 bg-white text-[#10231B] hover:border-[#10231B]/30'
-                  )}
-                >
-                  <Flame className="h-4 w-4 text-[#A3E635]" />
-                  Próximos 7 dias ({metricas.proximos7})
-                </button>
-              )}
-
               <div
                 className={cn(
                   'inline-flex rounded-xl border p-1',
@@ -925,231 +985,195 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* Chips compactos de modalidade com contadores (direção B) */}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {ESPORTES.map((esp) => {
-              const active = esporteFiltro === esp;
-              const estilo = ESPORTE_ESTILOS[esp];
-              const count = metricas.porEsporte[esp];
-              return (
-                <button
-                  key={esp}
-                  type="button"
-                  onClick={() => setEsporteFiltro(active ? 'Todos' : esp)}
-                  aria-pressed={active}
-                  className={cn(
-                    'group flex min-h-[44px] items-center justify-between gap-1.5 rounded-xl border px-2.5 py-2 text-left transition-all duration-200 cursor-pointer sm:gap-2 sm:px-3',
-                    active
-                      ? 'border-[#A3E635] bg-[#A3E635]/15 shadow-[0_0_0_1px_rgba(163,230,53,0.35)]'
-                      : isDark
-                        ? 'border-white/10 bg-[#18181B] hover:border-[#A3E635]/50'
-                        : 'border-[#10231B]/12 bg-white hover:border-[#3E7C0F]/50'
-                  )}
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 sm:gap-2">
-                      <span
-                        className={cn('h-2 w-2 shrink-0 rounded-full sm:h-2.5 sm:w-2.5', estilo.dot)}
-                      />
-                      <span
-                        className={cn(
-                          'font-display text-[13px] font-bold tracking-tight whitespace-nowrap sm:text-base',
-                          isDark ? 'text-[#F8F7F4]' : 'text-[#10231B]'
-                        )}
-                      >
-                        {esp}
-                      </span>
-                    </div>
-                  </div>
-                  <span
-                    className={cn(
-                      'shrink-0 font-display text-base font-bold tabular-nums sm:text-xl',
-                      active
-                        ? isDark
-                          ? 'text-[#A3E635]'
-                          : 'text-[#3E7C0F]'
-                        : isDark
-                          ? 'text-[#F8F7F4]'
-                          : 'text-[#10231B]'
-                    )}
-                  >
-                    {loading ? '--' : count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Barra de Busca Editorial & Enxuta */}
+          {/* Filtro reorganizado: 1 Esporte, 2 Onde, 3 Quando, 4 Buscar */}
           <form
             onSubmit={handleSearchSubmit}
-            className="space-y-1.5 rounded-xl border border-white/12 bg-[#18181B] p-2 shadow-lg shadow-black/25 sm:space-y-2 sm:p-3"
+            className={cn(
+              'space-y-5 rounded-2xl border p-4 shadow-lg sm:p-5',
+              isDark
+                ? 'border-white/12 bg-[#18181B] shadow-black/25'
+                : 'border-[#10231B]/12 bg-white shadow-[#10231B]/10'
+            )}
           >
-            {/* Linha 1: Estado (SP primeiro e padrão) -> Região/Cidade -> Nome do torneio -> Buscar */}
-            <div className="grid grid-cols-1 gap-1.5 sm:gap-2 md:grid-cols-12 md:items-stretch">
-              <div className="rounded-lg border border-white/12 bg-[#0A0A0A]/80 px-3 py-1.5 transition-colors sm:py-2 focus-within:border-[#A3E635]/70 md:col-span-3">
-                <label
-                  htmlFor="filtro-estado"
-                  className="block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]"
-                >
-                  Estado
-                </label>
-                <div className="relative mt-0.5 flex items-center">
-                  <select
-                    id="filtro-estado"
-                    name="estado"
-                    aria-label="Filtrar por estado"
-                    value={estadoFiltro}
-                    onChange={(e) => handleSelecionarEstado(e.target.value)}
-                    className="w-full appearance-none bg-transparent pr-6 text-sm font-medium text-[#F8F7F4] focus:outline-none cursor-pointer [&>option]:bg-[#18181B] [&>option]:text-[#F8F7F4]"
-                  >
-                    <option value="SP">
-                      SP — São Paulo ({metricas.porEstado.SP ?? 0})
-                    </option>
-                    <option value="">
-                      Todos os estados (
-                      {Object.values(metricas.porEstado).reduce((a, b) => a + b, 0)})
-                    </option>
-                    {ESTADOS_BRASIL.filter((e) => e.uf !== ESTADO_PADRAO).map((e) => {
-                      const totalEstado = metricas.porEstado[e.uf] ?? 0;
-                      return (
-                        <option
-                          key={e.uf}
-                          value={e.uf}
-                          disabled={totalEstado === 0 && estadoFiltro !== e.uf}
-                        >
-                          {e.uf} — {e.nome} ({totalEstado})
-                        </option>
-                      );
-                    })}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-0 h-4 w-4 text-[#A3E635]" />
-                </div>
-              </div>
-
-              {estadoFiltro === ESTADO_PADRAO ? (
-                <div className="rounded-lg border border-white/12 bg-[#0A0A0A]/80 px-3 py-1.5 transition-colors sm:py-2 focus-within:border-[#A3E635]/70 md:col-span-3">
-                  <label
-                    htmlFor="filtro-regiao-sp"
-                    className="block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]"
-                  >
-                    Cidade / Região (SP)
-                  </label>
-                  <div className="relative mt-1 flex items-center gap-2">
-                    <MapPin className="h-4 w-4 shrink-0 text-[#A3E635]" />
-                    <select
-                      id="filtro-regiao-sp"
-                      aria-label="Região de São Paulo"
-                      value={regiaoFiltro}
-                      onChange={(e) => setRegiaoFiltro(e.target.value as RegiaoSPFiltro)}
-                      className="w-full appearance-none bg-transparent pr-6 text-sm font-medium text-[#F8F7F4] focus:outline-none cursor-pointer [&>option]:bg-[#18181B] [&>option]:text-[#F8F7F4]"
-                    >
-                      <option value="">Todas as regiões de SP</option>
-                      {REGIOES_SP.map((reg) => (
-                        <option key={reg.id} value={reg.id}>
-                          {reg.label}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown className="pointer-events-none absolute right-0 h-4 w-4 text-[#A3E635]" />
-                  </div>
-                </div>
-              ) : (
-                <div className="rounded-lg border border-white/12 bg-[#0A0A0A]/80 px-3 py-1.5 transition-colors sm:py-2 focus-within:border-[#A3E635]/70 md:col-span-3">
-                  <label
-                    htmlFor="busca-onde"
-                    className="block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]"
-                  >
-                    Cidade
-                  </label>
-                  <div className="mt-0.5 flex items-center gap-2">
-                    <MapPin className="h-4 w-4 shrink-0 text-[#A3E635]" />
-                    <input
-                      id="busca-onde"
-                      type="text"
-                      list="cidades-brasil-list"
-                      value={ondeFiltro}
-                      onChange={(e) => setOndeFiltro(e.target.value)}
-                      placeholder="Digite uma cidade..."
-                      className="w-full min-w-0 bg-transparent text-sm font-medium text-[#F8F7F4] placeholder:font-normal placeholder:text-white/40 focus:outline-none"
-                    />
-                    {ondeFiltro && (
-                      <button
-                        type="button"
-                        onClick={() => setOndeFiltro('')}
-                        className="rounded p-1 text-white/50 hover:text-white cursor-pointer"
-                        aria-label="Limpar busca por cidade"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    )}
-                    <datalist id="cidades-brasil-list">
-                      {metricas.cidadesLista.map((cidadeUf) => (
-                        <option key={cidadeUf} value={cidadeUf} />
-                      ))}
-                    </datalist>
-                  </div>
-                </div>
-              )}
-
-              <div className="rounded-lg border border-white/12 bg-[#0A0A0A]/80 px-3 py-1.5 transition-colors sm:py-2 focus-within:border-[#A3E635]/70 md:col-span-4">
-                <label
-                  htmlFor="busca-nome"
-                  className="block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]"
-                >
-                  Torneio ou arena
-                </label>
-                <div className="mt-0.5 flex items-center gap-2">
-                  <Search className="h-4 w-4 shrink-0 text-[#A3E635]" />
-                  <input
-                    id="busca-nome"
-                    type="text"
-                    value={nomeFiltro}
-                    onChange={(e) => setNomeFiltro(e.target.value)}
-                    placeholder="Buscar por nome, open ou clube..."
-                    className="w-full min-w-0 bg-transparent text-sm font-medium text-[#F8F7F4] placeholder:font-normal placeholder:text-white/40 focus:outline-none"
-                  />
-                  {nomeFiltro && (
+            {/* 1 · Esporte */}
+            <fieldset>
+              <legend className={rotuloGrupoCls}>
+                <span className={numeroGrupoCls}>1</span> Esporte
+              </legend>
+              <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {ESPORTES.map((esp) => {
+                  const active = esporteFiltro === esp;
+                  const estilo = ESPORTE_ESTILOS[esp];
+                  const count = metricas.porEsporte[esp];
+                  return (
                     <button
+                      key={esp}
                       type="button"
-                      onClick={() => setNomeFiltro('')}
-                      className="rounded p-1 text-white/50 hover:text-white cursor-pointer"
-                      aria-label="Limpar busca por nome"
+                      onClick={() => setEsporteFiltro(active ? 'Todos' : esp)}
+                      aria-pressed={active}
+                      className={cn(
+                        'flex min-h-[48px] items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-all duration-200 cursor-pointer',
+                        active
+                          ? 'border-[#A3E635] bg-[#A3E635]/15 shadow-[0_0_0_1px_rgba(163,230,53,0.35)]'
+                          : isDark
+                            ? 'border-white/10 bg-[#0A0A0A]/60 hover:border-[#A3E635]/50'
+                            : 'border-[#10231B]/12 bg-[#F8F9FA] hover:border-[#3E7C0F]/50'
+                      )}
                     >
-                      <X className="h-4 w-4" />
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', estilo.dot)} />
+                        <span
+                          className={cn(
+                            'font-display text-[13px] font-bold tracking-tight whitespace-nowrap sm:text-base',
+                            isDark ? 'text-[#F8F7F4]' : 'text-[#10231B]'
+                          )}
+                        >
+                          {esp}
+                        </span>
+                      </span>
+                      <span
+                        className={cn(
+                          'shrink-0 font-display text-base font-bold tabular-nums sm:text-xl',
+                          active
+                            ? isDark
+                              ? 'text-[#A3E635]'
+                              : 'text-[#3E7C0F]'
+                            : isDark
+                              ? 'text-[#F8F7F4]'
+                              : 'text-[#10231B]'
+                        )}
+                      >
+                        {loading ? '--' : count}
+                      </span>
                     </button>
-                  )}
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            {/* 2 · Onde */}
+            <fieldset>
+              <legend className={rotuloGrupoCls}>
+                <span className={numeroGrupoCls}>2</span> Onde
+              </legend>
+              <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div className={campoCls}>
+                  <label htmlFor="filtro-estado" className={rotuloCampoCls}>
+                    Estado
+                  </label>
+                  <div className="relative mt-0.5 flex items-center">
+                    <select
+                      id="filtro-estado"
+                      name="estado"
+                      aria-label="Filtrar por estado"
+                      value={estadoFiltro}
+                      onChange={(e) => handleSelecionarEstado(e.target.value)}
+                      className={cn(
+                        'w-full appearance-none bg-transparent pr-6 text-[15px] font-medium focus:outline-none cursor-pointer',
+                        isDark
+                          ? 'text-[#F8F7F4] [&>option]:bg-[#18181B] [&>option]:text-[#F8F7F4]'
+                          : 'text-[#10231B] [&>option]:bg-white [&>option]:text-[#10231B]'
+                      )}
+                    >
+                      <option value="SP">SP — São Paulo ({metricas.porEstado.SP ?? 0})</option>
+                      <option value="">
+                        Todos os estados (
+                        {Object.values(metricas.porEstado).reduce((a, b) => a + b, 0)})
+                      </option>
+                      {ESTADOS_BRASIL.filter((e) => e.uf !== ESTADO_PADRAO).map((e) => {
+                        const totalEstado = metricas.porEstado[e.uf] ?? 0;
+                        return (
+                          <option
+                            key={e.uf}
+                            value={e.uf}
+                            disabled={totalEstado === 0 && estadoFiltro !== e.uf}
+                          >
+                            {e.uf} — {e.nome} ({totalEstado})
+                          </option>
+                        );
+                      })}
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-0 h-4 w-4 text-[#65A30D]" />
+                  </div>
                 </div>
+
+                {estadoFiltro === ESTADO_PADRAO ? (
+                  <div className={campoCls}>
+                    <label htmlFor="filtro-regiao-sp" className={rotuloCampoCls}>
+                      Região de SP
+                    </label>
+                    <div className="relative mt-0.5 flex items-center gap-2">
+                      <MapPin className="h-4 w-4 shrink-0 text-[#65A30D]" />
+                      <select
+                        id="filtro-regiao-sp"
+                        aria-label="Região de São Paulo"
+                        value={regiaoFiltro}
+                        onChange={(e) => setRegiaoFiltro(e.target.value as RegiaoSPFiltro)}
+                        className={cn(
+                          'w-full appearance-none bg-transparent pr-6 text-[15px] font-medium focus:outline-none cursor-pointer',
+                          isDark
+                            ? 'text-[#F8F7F4] [&>option]:bg-[#18181B] [&>option]:text-[#F8F7F4]'
+                            : 'text-[#10231B] [&>option]:bg-white [&>option]:text-[#10231B]'
+                        )}
+                      >
+                        <option value="">Todas as regiões de SP</option>
+                        {REGIOES_SP.map((reg) => (
+                          <option key={reg.id} value={reg.id}>
+                            {reg.label}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="pointer-events-none absolute right-0 h-4 w-4 text-[#65A30D]" />
+                    </div>
+                  </div>
+                ) : (
+                  <div className={campoCls}>
+                    <label htmlFor="busca-onde" className={rotuloCampoCls}>
+                      Cidade
+                    </label>
+                    <div className="mt-0.5 flex items-center gap-2">
+                      <MapPin className="h-4 w-4 shrink-0 text-[#65A30D]" />
+                      <input
+                        id="busca-onde"
+                        type="text"
+                        list="cidades-brasil-list"
+                        value={ondeFiltro}
+                        onChange={(e) => setOndeFiltro(e.target.value)}
+                        placeholder="Digite uma cidade..."
+                        className={cn(
+                          'w-full min-w-0 bg-transparent text-[15px] font-medium focus:outline-none',
+                          isDark
+                            ? 'text-[#F8F7F4] placeholder:text-white/40'
+                            : 'text-[#10231B] placeholder:text-[#4C5F55]/60'
+                        )}
+                      />
+                      {ondeFiltro && (
+                        <button
+                          type="button"
+                          onClick={() => setOndeFiltro('')}
+                          className="rounded p-1 opacity-60 hover:opacity-100 cursor-pointer"
+                          aria-label="Limpar busca por cidade"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      )}
+                      <datalist id="cidades-brasil-list">
+                        {metricas.cidadesLista.map((cidadeUf) => (
+                          <option key={cidadeUf} value={cidadeUf} />
+                        ))}
+                      </datalist>
+                    </div>
+                  </div>
+                )}
               </div>
 
-              <div className="md:col-span-2">
-                <Button
-                  type="submit"
-                  variant="lime"
-                  size="lg"
-                  className="h-full min-h-[44px] w-full rounded-lg bg-[#A3E635] text-sm font-bold text-[#0A0A0A] hover:bg-[#84CC16]"
-                >
-                  <Search className="h-4 w-4" />
-                  Buscar
-                </Button>
-              </div>
-            </div>
-
-            {estadoFiltro === ESTADO_PADRAO && (
-              <div className="flex flex-wrap items-center gap-1.5 border-t border-white/10 pt-2">
-                <span className="mr-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
-                  SP:
-                </span>
+              {estadoFiltro === ESTADO_PADRAO && (
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     aria-pressed={!regiaoFiltro}
                     onClick={() => setRegiaoFiltro('')}
-                    className={cn(
-                      'inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold transition-colors cursor-pointer sm:min-h-[34px] sm:px-3',
-                      !regiaoFiltro
-                        ? 'border-[#A3E635] bg-[#A3E635] text-[#0A0A0A]'
-                        : 'border-white/12 bg-[#0A0A0A]/60 text-[#D4D4D8] hover:border-[#A3E635]/60'
-                    )}
+                    className={chipCls(!regiaoFiltro)}
                   >
                     Todo o estado
                   </button>
@@ -1161,18 +1185,17 @@ export default function HomePage() {
                         type="button"
                         aria-pressed={ativo}
                         onClick={() => setRegiaoFiltro(ativo ? '' : reg.id)}
-                        className={cn(
-                          'inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold transition-colors cursor-pointer sm:min-h-[34px] sm:px-3',
-                          ativo
-                            ? 'border-[#A3E635] bg-[#A3E635] text-[#0A0A0A]'
-                            : 'border-white/12 bg-[#0A0A0A]/60 text-[#D4D4D8] hover:border-[#A3E635]/60'
-                        )}
+                        className={chipCls(ativo)}
                       >
                         {reg.label}
                         <span
                           className={cn(
                             'rounded-full px-1.5 py-px font-mono text-[11px] font-bold tabular-nums',
-                            ativo ? 'bg-black/15 text-[#0A0A0A]' : 'bg-white/10 text-[#A3E635]'
+                            ativo
+                              ? 'bg-black/15 text-[#0A0A0A]'
+                              : isDark
+                                ? 'bg-white/10 text-[#A3E635]'
+                                : 'bg-[#10231B]/8 text-[#3E7C0F]'
                           )}
                         >
                           {loading ? '--' : metricas.porRegiaoSP[reg.id]}
@@ -1180,238 +1203,344 @@ export default function HomePage() {
                       </button>
                     );
                   })}
-              </div>
-            )}
+                </div>
+              )}
 
-            {estadoFiltro === ESTADO_PADRAO && regiaoFiltro === 'capital' && (
-              <div className="border-t border-white/10 pt-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                <span className="mr-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
-                  Zona:
-                </span>
-                {ZONAS_SP.map((zona) => {
-                  const ativo = zonaSpFiltro === zona;
-                  return (
-                    <button
-                      key={zona}
-                      type="button"
-                      aria-pressed={ativo}
-                      onClick={() => setZonaSpFiltro(zona)}
+              {estadoFiltro === ESTADO_PADRAO && regiaoFiltro === 'capital' && (
+                <div className="mt-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
                       className={cn(
-                        'inline-flex min-h-[32px] items-center rounded-full border px-2.5 text-xs font-semibold transition-colors cursor-pointer',
-                        ativo
-                          ? 'border-[#A3E635] bg-[#A3E635] text-[#0A0A0A]'
-                          : 'border-white/12 bg-[#0A0A0A]/60 text-[#D4D4D8] hover:border-[#A3E635]/60'
+                        'mr-1 text-xs font-semibold',
+                        isDark ? 'text-[#A1A1AA]' : 'text-[#4C5F55]'
                       )}
                     >
-                      {zona}
+                      Zona da Capital:
+                    </span>
+                    {ZONAS_SP.map((zona) => {
+                      const ativo = zonaSpFiltro === zona;
+                      return (
+                        <button
+                          key={zona}
+                          type="button"
+                          aria-pressed={ativo}
+                          onClick={() => setZonaSpFiltro(zona)}
+                          className={chipCls(ativo)}
+                        >
+                          {zona}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p
+                    className={cn(
+                      'mt-1.5 text-[11px] leading-relaxed',
+                      isDark ? 'text-[#A1A1AA]' : 'text-[#4C5F55]'
+                    )}
+                  >
+                    Cotia entra na Zona Oeste. Para a cidade de São Paulo, a zona usa o
+                    bairro/endereço da arena quando informado; sem bairro, o torneio aparece em
+                    “Todas as zonas”.
+                  </p>
+                </div>
+              )}
+            </fieldset>
+
+            {/* 3 · Quando: período visível, sem esconder no avançado */}
+            <fieldset>
+              <legend className={rotuloGrupoCls}>
+                <span className={numeroGrupoCls}>3</span> Quando
+              </legend>
+              <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label="Período">
+                {PERIODOS_FILTRO.map((p) => {
+                  const ativo = periodoFiltro === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      aria-pressed={ativo}
+                      onClick={() => selecionarPeriodo(p.id)}
+                      className={cn(chipCls(ativo), 'min-h-[40px] px-3.5 text-[13px]')}
+                    >
+                      {p.id === 'personalizado' && <CalendarDays className="h-4 w-4" />}
+                      {p.label}
                     </button>
                   );
                 })}
-                </div>
-                <p className="mt-1.5 text-[11px] leading-relaxed text-[#A1A1AA]">
-                  Cotia entra na Zona Oeste. Para a cidade de São Paulo, a zona usa o
-                  bairro/endereço da arena quando informado; sem bairro, o torneio aparece
-                  em “Todas as zonas”.
-                </p>
-              </div>
-            )}
-
-            {/* Botão do filtro avançado: todas as opções extras ficam aqui dentro */}
-            <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-2">
-              <button
-                type="button"
-                aria-expanded={filtroAvancadoAberto}
-                aria-controls="painel-filtro-avancado"
-                onClick={() => setFiltroAvancadoAberto((v) => !v)}
-                className={cn(
-                  'inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold transition-colors cursor-pointer',
-                  filtroAvancadoAberto || filtrosAvancadosAtivos > 0
-                    ? 'border-[#A3E635] bg-[#A3E635]/15 text-[#A3E635]'
-                    : 'border-white/15 bg-[#0A0A0A]/60 text-[#F8F7F4] hover:border-[#A3E635]/60'
-                )}
-              >
-                <SlidersHorizontal className="h-4 w-4" />
-                Filtro avançado
-                {filtrosAvancadosAtivos > 0 && (
-                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#A3E635] px-1 font-mono text-[11px] font-bold text-[#0A0A0A]">
-                    {filtrosAvancadosAtivos}
-                  </span>
-                )}
-                <ChevronDown
-                  className={cn(
-                    'h-4 w-4 transition-transform duration-200',
-                    filtroAvancadoAberto && 'rotate-180'
-                  )}
-                />
-              </button>
-              <p className="text-xs text-[#A1A1AA]">
-                {filtrosAvancadosAtivos > 0
-                  ? `${filtrosAvancadosAtivos} ${filtrosAvancadosAtivos === 1 ? 'filtro avançado ativo' : 'filtros avançados ativos'}`
-                  : 'Categoria, data personalizada e formato'}
-              </p>
-            </div>
-
-            {filtroAvancadoAberto && (
-            <div
-              id="painel-filtro-avancado"
-              className="grid grid-cols-1 gap-2.5 rounded-xl border border-[#A3E635]/25 bg-[#0A0A0A]/45 p-3 sm:grid-cols-2 lg:grid-cols-3"
-            >
-              <div className="relative">
-                <label
-                  htmlFor="busca-quando"
-                  className="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]"
-                >
-                  Data / período
-                </label>
-                <select
-                  id="busca-quando"
-                  value={periodoFiltro}
-                  onChange={(e) => {
-                    const novo = e.target.value as PeriodoFiltro;
-                    setPeriodoFiltro(novo);
-                    if (novo !== 'personalizado') {
-                      setDataDe('');
-                      setDataAte('');
-                    }
-                  }}
-                  className="h-10 w-full appearance-none rounded-lg border border-white/10 bg-[#0A0A0A]/55 pr-9 pl-3.5 text-sm font-medium text-[#F8F7F4] transition-colors focus:border-[#A3E635] focus:outline-none cursor-pointer [&>option]:bg-[#18181B]"
-                >
-                  <option value="todos">Qualquer data</option>
-                  <option value="fim_de_semana">Este Fim de Semana</option>
-                  <option value="proximos_7">Próximos 7 dias</option>
-                  <option value="este_mes">Este Mês</option>
-                  <option value="proximo_mes">Próximo Mês</option>
-                  <option value="personalizado">Personalizado (escolher datas)</option>
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-3 bottom-3 h-4 w-4 text-[#A3E635]" />
               </div>
 
               {periodoFiltro === 'personalizado' && (
-                <>
-                  <div className="flex h-10 items-center gap-2 self-end rounded-lg border border-[#A3E635]/35 bg-[#0A0A0A]/75 px-3.5">
-                    <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#A3E635]">
-                      De
-                    </span>
-                    <input
-                      id="busca-data-de"
-                      type="date"
-                      aria-label="Data inicial"
-                      min={hojeSaoPauloISO()}
-                      value={dataDe}
-                      onChange={(e) => {
-                        const novaDe = e.target.value;
-                        setDataDe(novaDe);
-                        if (dataAte && novaDe && dataAte < novaDe) {
-                          setDataAte(novaDe);
-                        }
-                      }}
-                      className="w-full min-w-0 bg-transparent text-sm font-medium text-[#F8F7F4] [color-scheme:dark] focus:outline-none"
-                    />
-                    {dataDe && (
-                      <button
-                        type="button"
-                        onClick={() => setDataDe('')}
-                        aria-label="Limpar data inicial"
-                        className="text-white/45 hover:text-white cursor-pointer"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    )}
+                <div
+                  className={cn(
+                    'mt-3 max-w-md rounded-xl border p-3.5',
+                    isDark
+                      ? 'border-[#A3E635]/30 bg-[#0A0A0A]/60'
+                      : 'border-[#3E7C0F]/30 bg-[#F8F9FA]'
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setMesCalOffset((v) => Math.max(0, v - 1))}
+                      disabled={mesCalOffset === 0}
+                      aria-label="Mês anterior"
+                      className="flex h-9 w-9 items-center justify-center rounded-full border border-current/15 disabled:opacity-30 cursor-pointer"
+                    >
+                      <ChevronDown className="h-4 w-4 rotate-90" />
+                    </button>
+                    <p className="font-display text-[15px] font-bold">{nomeMesCal}</p>
+                    <button
+                      type="button"
+                      onClick={() => setMesCalOffset((v) => Math.min(11, v + 1))}
+                      disabled={mesCalOffset >= 11}
+                      aria-label="Próximo mês"
+                      className="flex h-9 w-9 items-center justify-center rounded-full border border-current/15 disabled:opacity-30 cursor-pointer"
+                    >
+                      <ChevronDown className="h-4 w-4 -rotate-90" />
+                    </button>
                   </div>
 
-                  <div className="flex h-10 items-center gap-2 self-end rounded-lg border border-[#A3E635]/35 bg-[#0A0A0A]/75 px-3.5">
-                    <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#A3E635]">
-                      Até
-                    </span>
-                    <input
-                      id="busca-data-ate"
-                      type="date"
-                      aria-label="Data final"
-                      min={dataDe || hojeSaoPauloISO()}
-                      value={dataAte}
-                      onChange={(e) => setDataAte(e.target.value)}
-                      className="w-full min-w-0 bg-transparent text-sm font-medium text-[#F8F7F4] [color-scheme:dark] focus:outline-none"
-                    />
-                    {dataAte && (
+                  <div className="mt-2 grid grid-cols-7 gap-1 text-center">
+                    {['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((d, i) => (
+                      <span
+                        key={i}
+                        className={cn(
+                          'py-1 text-[11px] font-bold',
+                          isDark ? 'text-[#A1A1AA]' : 'text-[#4C5F55]'
+                        )}
+                      >
+                        {d}
+                      </span>
+                    ))}
+                    {diasCalendario.map((iso, i) => {
+                      if (!iso) return <span key={`vazio-${i}`} />;
+                      const passado = iso <= hojeSaoPauloISO();
+                      const inicio = iso === dataDe;
+                      const fim = iso === dataAte;
+                      const noIntervalo =
+                        dataDe && dataAte && iso > dataDe && iso < dataAte;
+                      return (
+                        <button
+                          key={iso}
+                          type="button"
+                          disabled={passado}
+                          onClick={() => escolherDiaCalendario(iso)}
+                          aria-pressed={inicio || fim}
+                          aria-label={fmtDataCurta(iso)}
+                          className={cn(
+                            'flex h-10 items-center justify-center rounded-full text-sm font-semibold tabular-nums transition-colors cursor-pointer disabled:cursor-default disabled:opacity-25',
+                            inicio || fim
+                              ? 'bg-[#A3E635] text-[#0A0A0A]'
+                              : noIntervalo
+                                ? isDark
+                                  ? 'bg-[#A3E635]/20 text-[#F8F7F4]'
+                                  : 'bg-[#A3E635]/30 text-[#10231B]'
+                                : isDark
+                                  ? 'text-[#F8F7F4] hover:bg-white/10'
+                                  : 'text-[#10231B] hover:bg-[#10231B]/8'
+                          )}
+                        >
+                          {Number(iso.slice(8, 10))}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <p
+                      className={cn(
+                        'text-sm font-semibold',
+                        isDark ? 'text-[#F8F7F4]' : 'text-[#10231B]'
+                      )}
+                      aria-live="polite"
+                    >
+                      {dataDe && dataAte
+                        ? `De ${fmtDataCurta(dataDe)} até ${fmtDataCurta(dataAte)}`
+                        : dataDe
+                          ? `A partir de ${fmtDataCurta(dataDe)} — toque no dia final`
+                          : 'Toque no dia inicial e depois no dia final'}
+                    </p>
+                    {(dataDe || dataAte) && (
                       <button
                         type="button"
-                        onClick={() => setDataAte('')}
-                        aria-label="Limpar data final"
-                        className="text-white/45 hover:text-white cursor-pointer"
+                        onClick={() => {
+                          setDataDe('');
+                          setDataAte('');
+                        }}
+                        className={cn(
+                          'inline-flex min-h-[36px] items-center gap-1 rounded-full border px-3 text-xs font-bold cursor-pointer',
+                          isDark
+                            ? 'border-white/20 text-[#F8F7F4] hover:border-[#A3E635]/60'
+                            : 'border-[#10231B]/20 text-[#10231B] hover:border-[#3E7C0F]/60'
+                        )}
                       >
-                        <X className="h-3.5 w-3.5" />
+                        <X className="h-3.5 w-3.5" /> Limpar datas
                       </button>
                     )}
                   </div>
-                </>
+                </div>
               )}
+            </fieldset>
 
-              <fieldset>
-                <legend className="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]">
-                  Categoria (pode marcar várias)
-                </legend>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {CATEGORIAS_BUSCA.map((cat) => {
-                    const ativo = categoriasFiltro.includes(cat);
-                    return (
+            {/* 4 · Buscar */}
+            <fieldset>
+              <legend className={rotuloGrupoCls}>
+                <span className={numeroGrupoCls}>4</span> Buscar
+              </legend>
+              <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto]">
+                <div className={campoCls}>
+                  <label htmlFor="busca-nome" className={rotuloCampoCls}>
+                    Torneio ou arena
+                  </label>
+                  <div className="mt-0.5 flex items-center gap-2">
+                    <Search className="h-4 w-4 shrink-0 text-[#65A30D]" />
+                    <input
+                      id="busca-nome"
+                      type="text"
+                      value={nomeFiltro}
+                      onChange={(e) => setNomeFiltro(e.target.value)}
+                      placeholder="Nome do torneio, open ou clube..."
+                      className={cn(
+                        'w-full min-w-0 bg-transparent text-[15px] font-medium focus:outline-none',
+                        isDark
+                          ? 'text-[#F8F7F4] placeholder:text-white/40'
+                          : 'text-[#10231B] placeholder:text-[#4C5F55]/60'
+                      )}
+                    />
+                    {nomeFiltro && (
                       <button
-                        key={cat}
                         type="button"
-                        aria-pressed={ativo}
-                        onClick={() =>
-                          setCategoriasFiltro((lista) =>
-                            lista.includes(cat) ? lista.filter((c) => c !== cat) : [...lista, cat]
-                          )
-                        }
-                        className={cn(
-                          'inline-flex min-h-[34px] items-center rounded-full border px-3 text-xs font-semibold transition-colors cursor-pointer',
-                          ativo
-                            ? 'border-[#A3E635] bg-[#A3E635] text-[#0A0A0A]'
-                            : 'border-white/12 bg-[#0A0A0A]/60 text-[#D4D4D8] hover:border-[#A3E635]/60'
-                        )}
+                        onClick={() => setNomeFiltro('')}
+                        className="rounded p-1 opacity-60 hover:opacity-100 cursor-pointer"
+                        aria-label="Limpar busca por nome"
                       >
-                        {cat.length === 1 ? `Cat. ${cat}` : cat}
+                        <X className="h-4 w-4" />
                       </button>
-                    );
-                  })}
+                    )}
+                  </div>
                 </div>
-              </fieldset>
+                <Button
+                  type="submit"
+                  variant="lime"
+                  size="lg"
+                  className="min-h-[52px] w-full rounded-xl bg-[#A3E635] px-8 text-base font-bold text-[#0A0A0A] hover:bg-[#84CC16] sm:w-auto"
+                >
+                  <Search className="h-5 w-5" />
+                  Buscar
+                </Button>
+              </div>
 
-              <fieldset>
-                <legend className="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]">
-                  Formato (pode marcar vários)
-                </legend>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {FORMATOS_TORNEIO.filter((fmt) => fmt !== 'Todos').map((fmt) => {
-                    const ativo = formatosFiltro.includes(fmt);
-                    return (
-                      <button
-                        key={fmt}
-                        type="button"
-                        aria-pressed={ativo}
-                        onClick={() =>
-                          setFormatosFiltro((lista) =>
-                            lista.includes(fmt) ? lista.filter((f) => f !== fmt) : [...lista, fmt]
-                          )
-                        }
-                        className={cn(
-                          'inline-flex min-h-[34px] items-center rounded-full border px-3 text-xs font-semibold transition-colors cursor-pointer',
-                          ativo
-                            ? 'border-[#A3E635] bg-[#A3E635] text-[#0A0A0A]'
-                            : 'border-white/12 bg-[#0A0A0A]/60 text-[#D4D4D8] hover:border-[#A3E635]/60'
-                        )}
-                      >
-                        {fmt}
-                      </button>
-                    );
-                  })}
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  aria-expanded={filtroAvancadoAberto}
+                  aria-controls="painel-filtro-avancado"
+                  onClick={() => setFiltroAvancadoAberto((v) => !v)}
+                  className={cn(
+                    'inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold transition-colors cursor-pointer',
+                    filtroAvancadoAberto || filtrosAvancadosAtivos > 0
+                      ? isDark
+                        ? 'border-[#A3E635] bg-[#A3E635]/15 text-[#A3E635]'
+                        : 'border-[#3E7C0F] bg-[#A3E635]/20 text-[#2F5D0B]'
+                      : isDark
+                        ? 'border-white/15 bg-[#0A0A0A]/60 text-[#F8F7F4] hover:border-[#A3E635]/60'
+                        : 'border-[#10231B]/15 bg-[#F8F9FA] text-[#10231B] hover:border-[#3E7C0F]/60'
+                  )}
+                >
+                  <SlidersHorizontal className="h-4 w-4" />
+                  Categoria e formato
+                  {filtrosAvancadosAtivos > 0 && (
+                    <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#A3E635] px-1 font-mono text-[11px] font-bold text-[#0A0A0A]">
+                      {filtrosAvancadosAtivos}
+                    </span>
+                  )}
+                  <ChevronDown
+                    className={cn(
+                      'h-4 w-4 transition-transform duration-200',
+                      filtroAvancadoAberto && 'rotate-180'
+                    )}
+                  />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={limparFiltros}
+                  className={cn(
+                    'inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold transition-colors cursor-pointer',
+                    isDark
+                      ? 'border-white/15 text-[#F8F7F4] hover:border-white/40'
+                      : 'border-[#10231B]/15 text-[#10231B] hover:border-[#10231B]/40'
+                  )}
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  Limpar filtros
+                </button>
+              </div>
+
+              {filtroAvancadoAberto && (
+                <div
+                  id="painel-filtro-avancado"
+                  className={cn(
+                    'mt-3 grid grid-cols-1 gap-4 rounded-xl border p-4 sm:grid-cols-2',
+                    isDark
+                      ? 'border-[#A3E635]/25 bg-[#0A0A0A]/45'
+                      : 'border-[#3E7C0F]/25 bg-[#F8F9FA]'
+                  )}
+                >
+                  <fieldset>
+                    <legend className={rotuloCampoCls}>Categoria (pode marcar várias)</legend>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {CATEGORIAS_BUSCA.map((cat) => {
+                        const ativo = categoriasFiltro.includes(cat);
+                        return (
+                          <button
+                            key={cat}
+                            type="button"
+                            aria-pressed={ativo}
+                            onClick={() =>
+                              setCategoriasFiltro((lista) =>
+                                lista.includes(cat)
+                                  ? lista.filter((c) => c !== cat)
+                                  : [...lista, cat]
+                              )
+                            }
+                            className={chipCls(ativo)}
+                          >
+                            {cat.length === 1 ? `Cat. ${cat}` : cat}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
+
+                  <fieldset>
+                    <legend className={rotuloCampoCls}>Formato (pode marcar vários)</legend>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {FORMATOS_TORNEIO.filter((fmt) => fmt !== 'Todos').map((fmt) => {
+                        const ativo = formatosFiltro.includes(fmt);
+                        return (
+                          <button
+                            key={fmt}
+                            type="button"
+                            aria-pressed={ativo}
+                            onClick={() =>
+                              setFormatosFiltro((lista) =>
+                                lista.includes(fmt)
+                                  ? lista.filter((f) => f !== fmt)
+                                  : [...lista, fmt]
+                              )
+                            }
+                            className={chipCls(ativo)}
+                          >
+                            {fmt}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
                 </div>
-              </fieldset>
-
-            </div>
-            )}
-
+              )}
+            </fieldset>
           </form>
 
           {/* Lugares já procurados (só aparece após o usuário buscar algum lugar/estado — nenhum estado pré-exposto) */}
