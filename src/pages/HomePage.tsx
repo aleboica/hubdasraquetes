@@ -1382,55 +1382,12 @@ export default function HomePage() {
               )}
             </fieldset>
 
-            {/* 4 · Buscar */}
+            {/* 4 · Categoria e formato */}
             <fieldset>
               <legend className={rotuloGrupoCls}>
-                <span className={numeroGrupoCls}>4</span> Buscar
+                <span className={numeroGrupoCls}>4</span> Categoria e formato
               </legend>
-              <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto]">
-                <div className={campoCls}>
-                  <label htmlFor="busca-nome" className={rotuloCampoCls}>
-                    Torneio ou arena
-                  </label>
-                  <div className="mt-0.5 flex items-center gap-2">
-                    <Search className="h-4 w-4 shrink-0 text-[#65A30D]" />
-                    <input
-                      id="busca-nome"
-                      type="text"
-                      value={nomeFiltro}
-                      onChange={(e) => setNomeFiltro(e.target.value)}
-                      placeholder="Nome do torneio, open ou clube..."
-                      className={cn(
-                        'w-full min-w-0 bg-transparent text-[15px] font-medium focus:outline-none',
-                        isDark
-                          ? 'text-[#F8F7F4] placeholder:text-white/40'
-                          : 'text-[#10231B] placeholder:text-[#4C5F55]/60'
-                      )}
-                    />
-                    {nomeFiltro && (
-                      <button
-                        type="button"
-                        onClick={() => setNomeFiltro('')}
-                        className="rounded p-1 opacity-60 hover:opacity-100 cursor-pointer"
-                        aria-label="Limpar busca por nome"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <Button
-                  type="submit"
-                  variant="lime"
-                  size="lg"
-                  className="min-h-[52px] w-full rounded-xl bg-[#A3E635] px-8 text-base font-bold text-[#0A0A0A] hover:bg-[#84CC16] sm:w-auto"
-                >
-                  <Search className="h-5 w-5" />
-                  Buscar
-                </Button>
-              </div>
-
-              <div className="mt-3 flex flex-wrap items-center gap-2">
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   aria-expanded={filtroAvancadoAberto}
@@ -1448,7 +1405,7 @@ export default function HomePage() {
                   )}
                 >
                   <SlidersHorizontal className="h-4 w-4" />
-                  Categoria e formato
+                  Escolher categoria e formato
                   {filtrosAvancadosAtivos > 0 && (
                     <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#A3E635] px-1 font-mono text-[11px] font-bold text-[#0A0A0A]">
                       {filtrosAvancadosAtivos}
@@ -1460,20 +1417,6 @@ export default function HomePage() {
                       filtroAvancadoAberto && 'rotate-180'
                     )}
                   />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={limparFiltros}
-                  className={cn(
-                    'inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold transition-colors cursor-pointer',
-                    isDark
-                      ? 'border-white/15 text-[#F8F7F4] hover:border-white/40'
-                      : 'border-[#10231B]/15 text-[#10231B] hover:border-[#10231B]/40'
-                  )}
-                >
-                  <RotateCcw className="h-4 w-4" />
-                  Limpar filtros
                 </button>
               </div>
 
@@ -1540,6 +1483,71 @@ export default function HomePage() {
                   </fieldset>
                 </div>
               )}
+            </fieldset>
+
+            {/* 5 · Buscar */}
+            <fieldset>
+              <legend className={rotuloGrupoCls}>
+                <span className={numeroGrupoCls}>5</span> Buscar
+              </legend>
+              <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto]">
+                <div className={campoCls}>
+                  <label htmlFor="busca-nome" className={rotuloCampoCls}>
+                    Torneio ou arena
+                  </label>
+                  <div className="mt-0.5 flex items-center gap-2">
+                    <Search className="h-4 w-4 shrink-0 text-[#65A30D]" />
+                    <input
+                      id="busca-nome"
+                      type="text"
+                      value={nomeFiltro}
+                      onChange={(e) => setNomeFiltro(e.target.value)}
+                      placeholder="Nome do torneio, open ou clube..."
+                      className={cn(
+                        'w-full min-w-0 bg-transparent text-[15px] font-medium focus:outline-none',
+                        isDark
+                          ? 'text-[#F8F7F4] placeholder:text-white/40'
+                          : 'text-[#10231B] placeholder:text-[#4C5F55]/60'
+                      )}
+                    />
+                    {nomeFiltro && (
+                      <button
+                        type="button"
+                        onClick={() => setNomeFiltro('')}
+                        className="rounded p-1 opacity-60 hover:opacity-100 cursor-pointer"
+                        aria-label="Limpar busca por nome"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <Button
+                  type="submit"
+                  variant="lime"
+                  size="lg"
+                  className="min-h-[52px] w-full rounded-xl bg-[#A3E635] px-8 text-base font-bold text-[#0A0A0A] hover:bg-[#84CC16] sm:w-auto"
+                >
+                  <Search className="h-5 w-5" />
+                  Buscar
+                </Button>
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={limparFiltros}
+                  className={cn(
+                    'inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold transition-colors cursor-pointer',
+                    isDark
+                      ? 'border-white/15 text-[#F8F7F4] hover:border-white/40'
+                      : 'border-[#10231B]/15 text-[#10231B] hover:border-[#10231B]/40'
+                  )}
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  Limpar filtros
+                </button>
+              </div>
             </fieldset>
           </form>
 
